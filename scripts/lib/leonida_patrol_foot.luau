@@ -327,6 +327,17 @@ return function(M: any)
         end
     end
 
+    -- the person breaks free at the cuffs and runs (lib/leonida_patrol_extras.luau)
+    function V.foot_resist(s: Stop, me: string): boolean
+        if not V.foot_flee_start(s, me) then
+            return false
+        end
+        s.stage, s.timer, s.ai_timer = "foot_chase", 0, 0
+        s.record.evaded = true
+        log("foot chase: " .. s.record.name .. " resists the arrest and runs")
+        return true
+    end
+
     function V.update_foot_stop(s: Stop, me: string, dt: number, d: number)
         local bolt = false
         if s.stage == "locate" then
@@ -559,6 +570,11 @@ return function(M: any)
                 finish_with_release(s)
             end },
         }
+        if V.x_fst then
+            table.insert(actions, 6, { "Field sobriety test", function()
+                V.field_sobriety(r)
+            end })
+        end
         if s.cuffed then
             table.insert(actions, { "Call prisoner transport", function()
                 V.arrest_to_transport(s)

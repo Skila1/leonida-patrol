@@ -1501,7 +1501,7 @@ C.OFFENSES = {
         applies = function(r: Record, kind: any): boolean return r.insurance ~= "Valid" end },
     { text = "Expired registration", fine = 100, proof = "plate_run",
         applies = function(r: Record, kind: any): boolean return r.registration ~= "Valid" end },
-    { text = "Open container", fine = 200, proof = "searched",
+    { text = "Open container", fine = 200, proof = "search_ok", -- a lawful search (lib/leonida_patrol_extras.luau)
         applies = function(r: Record, kind: any): boolean
             return r.contraband ~= nil and not r.contraband.arrest
         end },
@@ -1872,6 +1872,9 @@ function V.cuff(s: Stop)
     if s.cuffed then
         return
     end
+    if V.try_resist ~= nil and V.try_resist(s) then
+        return -- broke free and runs (lib/leonida_patrol_extras.luau)
+    end
     s.cuffed = true
     local car = nil
     if not s.foot and not s.driver_out then
@@ -2028,76 +2031,81 @@ local function open_talk_menu()
         return
     end
     local r = s.record
-    local rows = {
-        "Ask for license and ID",
-        "Run the plate",
-        "Ask questions",
-        "Breathalyzer test",
-        "Drug test",
-        { text = "Frisk the driver", enabled = s.driver_out },
-        "Search the vehicle",
-        { text = "Order out of the vehicle", enabled = not s.driver_out },
-        "Issue a citation",
-        if s.cuffed then "Take into custody" else "Arrest",
-        if s.ticketed then "Done, let them go" else "Let them go",
+    -- { label, action, enabled? }; a list menu has at most 12 rows, so the tests share one row
+    local actions: { any } = {
+        { "Ask for license and ID", function()
+            r.checked = true
+            hint("DRIVER CHECK", V.id_text(r), 12)
+            V.show_license(r)
+            V.radio_id(r)
+        end },
+        { "Run the plate", function()
+            V.run_plate(r)
+        end },
+        { "Ask questions", function()
+            V.menu_next = function()
+                V.questions_menu(s)
+            end
+        end },
+        { "Tests", function()
+            V.menu_next = function()
+                V.tests_menu(s)
+            end
+        end },
+        { "Frisk the driver", function()
+            V.frisk(r)
+        end, s.driver_out },
+        { "Search the vehicle", function()
+            V.result(V.search_car(s))
+        end },
+        { "Order out of the vehicle", function()
+            if V.type_stays_in(s) then
+                hint("TRAFFIC STOP", r.name .. " refuses to get out. Damage the car or cuff them.", 5)
+            else
+                V.order_out(s)
+                hint("TRAFFIC STOP", r.name .. " steps out of the car.", 5)
+            end
+        end, not s.driver_out },
+        { "Issue a citation", function()
+            V.menu_next = function()
+                V.citation_menu(s)
+            end
+        end },
+        { if s.cuffed then "Take into custody" else "Arrest", function()
+            if s.cuffed then
+                finish_with_arrest(s)
+            else
+                V.cuff(s) -- no menu right away: the officer has to be free to step up for the cuffs
+            end
+        end },
+        { if s.ticketed then "Done, let them go" else "Let them go", function()
+            finish_with_release(s)
+        end },
     }
+    if V.x_inspect then
+        table.insert(actions, 6, { "Inspect the vehicle", function()
+            V.inspect_car(r)
+        end })
+    end
     if s.cuffed then
-        table.insert(rows, "Call prisoner transport")
+        table.insert(actions, { "Call prisoner transport", function()
+            V.arrest_to_transport(s)
+        end })
+    end
+    local rows: { any } = {}
+    for _, a in actions do
+        table.insert(rows, if a[3] == false then { text = a[1], enabled = false } else a[1])
     end
     local ok, err = GameUI.menu(rows, {
         title = "Traffic stop",
         on_select = function(index: number)
             V.talk_open = false
-            local cur = stop
-            if cur == nil or cur ~= s then
+            if stop ~= s then
                 return
             end
-            if index == 1 then
-                r.checked = true
-                hint("DRIVER CHECK", V.id_text(r), 12)
-                V.show_license(r)
-                V.radio_id(r)
-            elseif index == 2 then
-                V.run_plate(r)
-            elseif index == 3 then
-                V.menu_next = function()
-                    V.questions_menu(s)
-                end
-            elseif index == 4 then
-                V.breath_test(r)
-            elseif index == 5 then
-                V.drug_test(r)
-            elseif index == 6 then
-                V.frisk(r)
-            elseif index == 7 then
-                r.searched = true
-                local c = r.contraband
-                if c ~= nil then
-                    hint("SEARCH", "You found " .. c.text .. " in the car.", 8)
-                else
-                    hint("SEARCH", "Nothing illegal in the car.", 6)
-                end
-            elseif index == 8 then
-                if V.type_stays_in(s) then
-                    hint("TRAFFIC STOP", r.name .. " refuses to get out. Damage the car or cuff them.", 5)
-                else
-                    V.order_out(s)
-                    hint("TRAFFIC STOP", r.name .. " steps out of the car.", 5)
-                end
-            elseif index == 9 then
-                V.menu_next = function()
-                    V.citation_menu(s)
-                end
-            elseif index == 10 then
-                if s.cuffed then
-                    finish_with_arrest(s)
-                else
-                    V.cuff(s) -- no menu right away: the officer has to be free to step up for the cuffs
-                end
-            elseif index == 11 then
-                finish_with_release(s)
-            elseif index == 12 then
-                V.arrest_to_transport(s)
+            local a = actions[index]
+            if a ~= nil then
+                a[2]()
             end
         end,
         on_cancel = function()
@@ -2108,6 +2116,50 @@ local function open_talk_menu()
         V.talk_open = true
     else
         log("talk menu: " .. tostring(err))
+    end
+end
+
+-- breath, drug and field sobriety test: one row of the stop menu
+function V.tests_menu(s: Stop)
+    if stop ~= s or V.talk_open then
+        return
+    end
+    local r = s.record
+    local actions: { any } = {
+        { "Breathalyzer test", function() V.breath_test(r) end },
+        { "Drug test", function() V.drug_test(r) end },
+    }
+    if V.x_fst then
+        table.insert(actions, { "Field sobriety test", function() V.field_sobriety(r) end,
+            s.foot or s.driver_out })
+    end
+    local rows: { any } = {}
+    for _, a in actions do
+        table.insert(rows, if a[3] == false then { text = a[1], enabled = false } else a[1])
+    end
+    table.insert(rows, "Back")
+    local ok, err = GameUI.menu(rows, {
+        title = "Tests",
+        on_select = function(index: number)
+            V.talk_open = false
+            if stop ~= s then
+                return
+            end
+            local a = actions[index]
+            if a ~= nil then
+                a[2]()
+            end
+            V.back_to_talk()
+        end,
+        on_cancel = function()
+            V.talk_open = false
+            V.back_to_talk()
+        end,
+    })
+    if ok then
+        V.talk_open = true
+    else
+        log("tests menu: " .. tostring(err))
     end
 end
 
@@ -2281,9 +2333,7 @@ function V.stop_rows(s: Stop, questions: any, tickets: any): { any }
             V.frisk(r)
         end, { disabled = not s.driver_out, badge = if r.frisked then "Done" elseif not s.driver_out then "Order out first" else nil }),
         act("Search the vehicle", function()
-            r.searched = true
-            local c = r.contraband
-            V.result("SEARCH", if c ~= nil then "You found " .. c.text .. " in the car." else "Nothing illegal in the car.")
+            V.result(V.search_car(s))
         end, done(r.searched)),
         act("Order out of the vehicle", function()
             if V.type_stays_in(s) then
@@ -2438,7 +2488,9 @@ function V.citation_menu(s: Stop)
     for _, o in C.OFFENSES do
         table.insert(rows, string.format("%s  ($%d)", o.text, o.fine))
     end
-    table.insert(rows, "Back")
+    if #rows < 12 then -- the game's list holds 12 rows; B goes back as well
+        table.insert(rows, "Back")
+    end
     local ok, err = GameUI.menu(rows, {
         on_select = function(index: number)
             V.talk_open = false
@@ -4523,6 +4575,10 @@ require("leonida_patrol_types")({ C = C, V = V, log = log, hint = hint, call = c
 V.open_talk = open_talk_menu
 require("leonida_patrol_command")({ C = C, V = V, GameUI = GameUI, log = log, hint = hint, call = call, valid = valid, is_dead = is_dead,
     dist_between = dist_between, vehicle_of = vehicle_of, rand = rand, pos = pos, stop = function() return stop end })
+
+-- Stop extras (search consent, field sobriety test, inspection, resisting, shift goals): lib/leonida_patrol_extras.luau
+require("leonida_patrol_extras")({ C = C, V = V, log = log, hint = hint, rand = rand, add_xp = add_xp,
+    vehicle_of = vehicle_of })
 
 -- Bridge to our own native plugin (give weapons): lib/leonida_patrol_native.luau
 -- 2026-12-19: teleport can run in the Rust plugin
