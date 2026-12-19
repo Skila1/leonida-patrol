@@ -204,6 +204,8 @@ These parts are built but haven't been tested in the game. Expect bugs:
 
 ## The plugin
 
+The plugin `plugins/leonida_rs.asi` runs backup, locker room, traffic, partner, car parts, teleport and the radio voice. Its source is in [`plugin-rs`](plugin-rs).
+
 The small plugin `plugins/leonida_native.asi` gives out weapons and builds the uniform with your own face. Its source is in [`plugin-src`](plugin-src). Build it with CMake against the VISE SDK (`-DCMAKE_PREFIX_PATH=<sdk folder>`). The mod also runs without it, then weapons, armed suspects and the own-head uniform are missing.
 
 ## Credits
