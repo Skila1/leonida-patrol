@@ -5,6 +5,14 @@ All notable changes to Leonida Patrol. Versions follow `MAJOR.MINOR.PATCH`.
 Things marked *(experimental)* use game functions that are not fully verified
 yet: if something misbehaves, please open an issue with your `vise.log`.
 
+## 1.1.8 – 2026-12-19
+
+Patrol car prices and ranks, and the SMG rank, are tuned. Lua values only: no new plugin.
+
+### Changed
+- **Patrol car prices and ranks:** Stanier $275 (Cadet), Lowline $500 (Officer I), Montagne $750 (Officer II), Buffalo $1250 and Landstalker $1250 (Senior Officer), Bison $1500 (Corporal), Gauntlet $3000 (Lieutenant), Coquette $5000 (Captain). *(not tested yet)*
+- **SMG** needs the rank Senior Officer. *(not tested yet)*
+
 ## 1.1.7 – 2026-12-19
 
 Restart the game once after installing: both plugins changed.
