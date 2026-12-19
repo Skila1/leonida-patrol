@@ -350,23 +350,30 @@ return function(M: any)
             end
         end
         if V.edge_broken or on_road(bx, by, z) ~= true then
+            log("pull aside: the point ahead is not on a road for the game, fixed offset")
             return bx, by, fx, fy, nil
         end
         local edge: number? = nil
+        local seen = {} -- "+" on the road, "-" off it, one per step (the log shows what the native said)
         for r = C.PULL_EDGE_STEP_M, C.PULL_EDGE_MAX_M, C.PULL_EDGE_STEP_M do
             local on = on_road(bx + fy * r, by - fx * r, z)
             if on == nil then
                 return bx, by, fx, fy, nil
-            elseif not on then
+            end
+            table.insert(seen, if on then "+" else "-")
+            if not on then
                 edge = r - C.PULL_EDGE_STEP_M
                 break
             end
         end
         if edge == nil then
+            log("pull aside: no road edge within " .. C.PULL_EDGE_MAX_M .. " m: " .. table.concat(seen))
             return bx, by, fx, fy, nil
         end
+        -- the car's middle just inside the edge: its right wheels on the shoulder or against the kerb
         local right = math.max((edge :: number) - C.PULL_EDGE_GAP_M, 0)
-        log(string.format("pull aside: road edge %.1f m right, parking %.1f m right, road node agrees %.2f", edge :: number, right, dot))
+        log(string.format("pull aside: road edge %.1f m right (%s), parking %.1f m right, road node agrees %.2f",
+            edge :: number, table.concat(seen), right, dot))
         return bx + fy * right, by - fx * right, fx, fy, right
     end
 
