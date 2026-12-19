@@ -256,9 +256,12 @@ C.STYLE_RUSHED = 1074528293 -- the old flee style (kept for a rollback): rushed,
 C.STYLE_FLEE = 1074530860
 -- suspect flight: the style of the game's own flee mission (Library Driving-calls.csv, dirtracermallrobbery)
 C.STYLE_SUSPECT = 0x00100014
-C.PULL_ASIDE_RIGHT_M = 4.0 -- how far right of its lane a stopped car parks
+C.PULL_ASIDE_RIGHT_M = 4.0 -- how far right of its lane a stopped car parks when the road edge is not found
+C.PULL_EDGE_STEP_M, C.PULL_EDGE_MAX_M = 0.5, 12.0 -- road edge search to the right (V.roadside)
+C.PULL_EDGE_GAP_M = 1.3 -- the car's middle stays this far inside the road edge
+C.PULL_AHEAD_MIN_M = 15.0 -- room for the patrol car behind it
 C.PULL_NEAR_M = 4.0 -- this close to the target counts as arrived
-C.PULL_OK_RIGHT_M = 2.0 -- less than this to the right = still in the lane, steer once more
+C.PULL_OK_RIGHT_M = 2.0 -- missed the spot by more than this to the right = still in the lane, steer once more
 C.PURSUIT_LOST_M = 450 -- the suspect is lost beyond this distance...
 C.PURSUIT_LOST_S = 12 -- ...for this many seconds
 C.LOAD_IN_CAR_M = 12 -- a cuffed suspect gets in your car within this range
@@ -1629,42 +1632,45 @@ do -- sign check: a mistake here rejects the reload instead of steering into onc
         and V.lateral(ex, ey, 0, 0, 1, 0) == 4, "pull aside: right side sign")
 end
 
--- drive a little ahead and to the right of the lane, then stop there. A second call for
--- the same stop (s.pull.retried) only adds what is still missing to the right.
--- shortcut: measured against the heading at the start, so a bend skews it; road nodes would fix that.
+-- drive ahead to the right edge of the road (V.roadside) and stop there. A second call for the same stop
+-- (s.pull.retried) measures the edge again from where the car stands. p.want: metres right of the start line.
 function V.pull_aside(s: any): boolean
     local veh, drv = s.vehicle, s.driver
     local x, y, z = pos(veh)
     local p = s.pull
-    local fx, fy, ahead, right
-    if p ~= nil and p.retried then
+    local retry = p ~= nil and p.retried
+    local fx, fy, ahead
+    if retry then
         fx, fy, ahead = p.fx, p.fy, 10.0
-        if x ~= nil then
-            right = math.clamp(C.PULL_ASIDE_RIGHT_M - V.lateral(x :: number, y :: number, p.x, p.y, fx, fy), 0, C.PULL_ASIDE_RIGHT_M)
-        end
     else
         local ok, hx, hy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", veh)
         if ok and type(hx) == "number" and type(hy) == "number" then
             fx, fy = hx, hy
         end
-        ahead, right = math.clamp(speed(veh) * 2, 12, 30), C.PULL_ASIDE_RIGHT_M
+        ahead = math.clamp(speed(veh) * 2, C.PULL_AHEAD_MIN_M, 30)
     end
-    if x == nil or fx == nil or right == nil then
+    if x == nil or fx == nil then
         return false
     end
-    local tx, ty = V.pull_target(x :: number, y :: number, fx, fy, ahead, right)
-    if p ~= nil and p.retried then
+    local tx, ty, rfx, rfy, right = V.roadside(x :: number, y :: number, z :: number, fx, fy, ahead)
+    if right == nil then
+        right = if retry then math.clamp(p.want - V.lateral(x :: number, y :: number, p.x, p.y, p.fx, p.fy), 0, C.PULL_ASIDE_RIGHT_M)
+            else C.PULL_ASIDE_RIGHT_M
+        tx, ty = V.pull_target(x :: number, y :: number, rfx, rfy, ahead, right :: number)
+    end
+    if retry then
         p.tx, p.ty = tx, ty
     else
         local v, yielding = speed(veh), V.yielding[veh] ~= nil
-        -- standing or already sent to the kerb by yield: "not moved right" says nothing, never push it further
-        s.pull = { x = x, y = y, fx = fx, fy = fy, tx = tx, ty = ty, skip = v < 2.0 or yielding }
+        local want = V.lateral(tx, ty, x :: number, y :: number, rfx, rfy)
+        -- sent to the kerb by yield, or already at the edge: "not moved right" says nothing, never push it further
+        s.pull = { x = x, y = y, fx = rfx, fy = rfy, tx = tx, ty = ty, want = want, skip = yielding or want < C.PULL_OK_RIGHT_M }
         log(string.format("pull aside: from %.1f m/s, was yielding %s", v, tostring(yielding)))
     end
     V.keep_driver(drv, true)
     local done = V.ai("pull", "TASK::TASK_VEHICLE_DRIVE_TO_COORD", "h,h,v3,f32,i32,u64,i32,f32,f32->",
         drv, veh, tx, ty, z :: number, 8.0, 1, 0, C.STYLE_NORMAL, 2.5, 12.0)
-    log(string.format("pull aside: task %s, target %.1f m ahead, %.1f m right", tostring(done), ahead, right))
+    log(string.format("pull aside: task %s, target %.1f m ahead, %.1f m right", tostring(done), ahead, right :: number))
     return done
 end
 
@@ -4274,7 +4280,7 @@ local function update_stop(me: string, dt: number)
             local aligned = if ok_f and type(hx) == "number" then hx * p.fx + hy * p.fy else 0
             log(string.format("pull aside: stopped %.1f m ahead, %.1f m right, %.1f m short, heading %.2f, after %.0f s%s",
                 along, lat, left, aligned, s.timer, if p.retried then " (second try)" else ""))
-            if lat < C.PULL_OK_RIGHT_M and not p.skip then
+            if lat < p.want - C.PULL_OK_RIGHT_M and not p.skip then
                 if not p.retried then
                     p.retried = true
                     call("VEHICLE::SET_VEHICLE_HANDBRAKE", "h,b->", s.vehicle, false)

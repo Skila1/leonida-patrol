@@ -22,6 +22,7 @@ yet: if something misbehaves, please open an issue with your `vise.log`.
 
 ### Fixed
 - **Stop menu ran the wrong option** ("Arrest" ran "Ask for license and ID"): the game's list menu cannot tell which row is highlighted, and the presses VISE followed got lost. The mod now reads the d-pad, arrow keys and left stick itself and keeps the game's highlight on its row, so the row you see is the row that runs. Holding a direction scrolls. Applies to every list menu of the mod.
+- **Pulled-over cars stopped in the middle of the road:** the driver now drives on at least 15 m and parks at the right edge of the road, found from the road nodes, leaving room for your car behind it. Where there is no shoulder it stops right at the edge. A car stopped at a light or in a queue pulls over too, and a car that still ends up in its lane gets one more try.
 
 ## 1.1.6 – 2026-12-19
 
