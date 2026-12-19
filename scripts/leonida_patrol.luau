@@ -1874,6 +1874,9 @@ local function clear_stop(release: boolean)
     if s == nil then
         return
     end
+    if V.incident_stop_end ~= nil then
+        V.incident_stop_end(s, release) -- lib/leonida_patrol_incidents.luau judges the call
+    end
     remove_blip(s.blip)
     remove_prompt(s.prompt)
     if V.talk_open then
@@ -4657,7 +4660,7 @@ local function update_dispatch(dt: number)
         end
         return
     end
-    if stop ~= nil or (search ~= nil or V.sp ~= nil) or V.respond ~= nil or V.scene ~= nil or not callouts_enabled then
+    if stop ~= nil or (search ~= nil or V.sp ~= nil) or V.respond ~= nil or V.scene ~= nil or V.inc ~= nil or not callouts_enabled then
         return
     end
     next_callout -= dt
@@ -4758,6 +4761,15 @@ require("leonida_patrol_radar")({ C = C, V = V, log = log, hint = hint, call = c
     on_duty = function() return on_duty end, stop = function() return stop end,
     search = function() return search end, offer = function() return offer end })
 
+-- Interactive calls (witnesses, evidence, hidden truths) and call variety: lib/leonida_patrol_incidents.luau
+require("leonida_patrol_incidents")({ C = C, V = V, GameUI = GameUI, log = log, hint = hint, call = call, pos = pos, valid = valid,
+    is_dead = is_dead, vehicle_of = vehicle_of, driver_of = driver_of, dist_between = dist_between, handle_buf = handle_buf,
+    follow_blip = follow_blip, remove_blip = remove_blip, remove_prompt = remove_prompt, rand = rand, pick = pick,
+    add_xp = add_xp, make_record = make_record, is_cop_quiet = is_cop_quiet, nearby_vehicles = nearby_vehicles, speed = speed,
+    clear_stop = clear_stop, finish_with_release = finish_with_release, player_ped = player_ped,
+    stop = function() return stop end, prisoners = function() return prisoners end, get_xp = function() return xp end,
+    reschedule = function() next_callout = rand_int(C.CALLOUT_MIN_S, C.CALLOUT_MAX_S) end })
+
 local function update_hud(me: string)
     -- the dispatch message goes as soon as the call is taken or gone
     local ot = V.offer_toast
@@ -4845,6 +4857,7 @@ local function update_hud(me: string)
                 h.prompt = { key = "stop", label = "Pull over" }
             end
         end
+        V.incident_hud(h, me)
         if #prisoners > 0 then
             table.insert(lines, string.format("Prisoners in custody: %d", #prisoners))
         end
@@ -4863,7 +4876,7 @@ end
 function V.run_test(me: string)
     local t = V.test
     V.test = nil
-    if stop ~= nil or (search ~= nil or V.sp ~= nil) or V.respond ~= nil or V.scene ~= nil then
+    if stop ~= nil or (search ~= nil or V.sp ~= nil) or V.respond ~= nil or V.scene ~= nil or V.inc ~= nil then
         hint("TEST", "Finish the current call first (" .. ctl("finish") .. ").", 4)
         return
     end
@@ -5609,7 +5622,9 @@ V.tick_body = function(dt: number)
         if want_stop then
             want_stop = false
             local s = stop
-            if s ~= nil and s.stage == "stopped" then
+            if V.incident_key(me) then
+                -- next to a witness, victim or second party of the call (or the abandoned car): their menu opened
+            elseif s ~= nil and s.stage == "stopped" then
                 -- the game's TALK prompt hangs over the driver and is out of reach in tall
                 -- cars (trucks, 2026-12-11), so the stop key opens the talk menu as well
                 -- a menu the game closed by itself leaves talk_open behind: heal it
@@ -5650,6 +5665,9 @@ V.tick_body = function(dt: number)
             elseif V.scene ~= nil then
                 V.clear_scene(false, "You left the call.")
                 next_callout = rand_int(C.CALLOUT_MIN_S, C.CALLOUT_MAX_S)
+            elseif V.inc ~= nil then
+                V.end_incident("You left the call.")
+                next_callout = rand_int(C.CALLOUT_MIN_S, C.CALLOUT_MAX_S)
             end
         end
         if want_transport then
@@ -5680,6 +5698,7 @@ V.tick_body = function(dt: number)
         V.update_locker(me, step)
         V.update_backup(me, step)
         V.update_scene(me, step)
+        V.update_incident(me, step)
         V.update_yield(me, step)
         V.update_command(me, step)
         V.update_native(me, step)

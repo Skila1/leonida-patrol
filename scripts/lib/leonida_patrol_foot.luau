@@ -580,6 +580,9 @@ return function(M: any)
                 V.arrest_to_transport(s)
             end })
         end
+        if V.incident_actions ~= nil then
+            V.incident_actions(s, actions) -- "About the call" of an interactive call (lib/leonida_patrol_incidents.luau)
+        end
         local rows: { any } = {}
         for _, a in actions do
             table.insert(rows, a[1])

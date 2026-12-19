@@ -25,6 +25,8 @@
     "scripts/lib/leonida_patrol_voice.luau",
     "scripts/lib/leonida_patrol_places.luau",
     "scripts/lib/leonida_patrol_calls.luau",
+    "scripts/lib/leonida_patrol_incidents.luau",
+    "scripts/lib/leonida_patrol_incident_data.luau",
     "scripts/lib/leonida_patrol_foot.luau",
     "scripts/lib/leonida_patrol_types.luau",
     "scripts/lib/leonida_patrol_spawn.luau",

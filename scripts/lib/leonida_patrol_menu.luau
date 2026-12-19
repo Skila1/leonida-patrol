@@ -179,6 +179,22 @@ return function(M: any)
         end)
     end
 
+    -- one switch per call type (lib/leonida_patrol_incidents.luau); built in steps of 10, see menu_build
+    local calls_page: any = nil
+    local function build_call_switches(from: number, to: number)
+        if calls_page == nil then
+            calls_page = bridge:add_menu("leonida_patrol_calls", "Leonida Patrol: Call types", "Switch each kind of dispatch call on or off.")
+        end
+        for i = from, math.min(to, #C.CALLOUTS) do
+            local k = C.CALLOUTS[i]
+            local id = k.id
+            local about = if k.incident ~= nil then "Interactive call: people to talk to, evidence, more than one ending." else "Classic call."
+            switch(calls_page, "call_" .. id, k.title, about, not V.call_off[id], function(on: boolean)
+                V.set_call_on(id, on)
+            end)
+        end
+    end
+
     local function build_places()
         places = bridge:add_menu("leonida_patrol_places", "Leonida Patrol: Places", "Your positions, car shop, stations, teleport.")
         places:add_action("save_pos", "Save my position", "Writes down where you stand and which way you look.", function()
@@ -363,6 +379,12 @@ return function(M: any)
             end)
             for _, f in { build_duty, build_radio, build_help, build_settings, build_uniform, build_places, build_cheats } do
                 table.insert(stages, f)
+            end
+            for from = 1, #C.CALLOUTS, 10 do
+                local at = from
+                table.insert(stages, function()
+                    build_call_switches(at, at + 9)
+                end)
             end
         end
         if #stages == 0 then
