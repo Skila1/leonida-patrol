@@ -365,6 +365,8 @@ return function(M: any)
         end
     end
 
+    V.make_visible = make_visible
+
     local function release_models(j: any)
         for _, m in { j.model, j.ped_model } do
             if m ~= nil then

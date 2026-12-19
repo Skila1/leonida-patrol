@@ -160,7 +160,7 @@ return function(M: any)
         if #filed == 0 then
             sh.cases_lost += 1
             sh.mistakes += 1
-            add_xp(-40, "case against " .. case.name .. " dismissed")
+            add_xp(C.XP.case_lost, "case against " .. case.name .. " dismissed")
             hint("COURT", string.format("Case against %s dismissed: no evidence. You never did a %s.",
                 case.name, table.concat(missing, " or ")), 9)
             V.change_rep(C.REP.case_dismissed, "case dismissed")
@@ -172,7 +172,7 @@ return function(M: any)
             V.change_rep(C.REP.case_part, "case partly proven")
         else
             sh.cases_ok += 1
-            add_xp(20, "solid case against " .. case.name)
+            add_xp(C.XP.case_won, "solid case against " .. case.name)
             hint("COURT", string.format("%s charged with %s. Every charge is backed by evidence.",
                 case.name, string.lower(table.concat(filed, ", "))), 8)
             V.change_rep(C.REP.case_solid, "solid case")

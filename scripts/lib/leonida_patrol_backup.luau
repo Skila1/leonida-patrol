@@ -320,6 +320,7 @@ return function(M: any)
         return { nx, ny, nz, h }
     end
 
+    V.road_node = road_node -- also used by the officer-down scene
     -- a road point around the suspect, ahead of them first; the unit faces their way. Second result: it is ahead of them
     local function ring_spot(me: string, suspect: string, own: string): ({ number }?, boolean)
         local sx, sy, sz = pos(suspect)

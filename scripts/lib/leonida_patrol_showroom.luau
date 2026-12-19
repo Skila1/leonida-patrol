@@ -18,10 +18,16 @@ return function(M: any)
     local nearby_vehicles = M.nearby_vehicles
 
     C.SHOW_CAM_HASH = 0x19286A9 -- joaat("DEFAULT_SCRIPTED_CAMERA")
-    -- The fixed place: { x, y, z, h }, h in RADIANS, the way the cars look. F4 page Places, "Put the patrol car shop here"
+    -- The fixed places: { x, y, z, h }, h in RADIANS, the way the cars look. F4 page Places, "Put the patrol car shop here"
     -- saves your own, which comes first. C.SHOP_DOOR { x, y, z } only if the prompt has to be somewhere else.
     C.SHOP_DOOR = nil :: any
-    C.SHOP_SPOT = { x = -2744.37, y = -6239.94, z = 4.07, h = -2.306 } :: any -- Key Lento police department (in game)
+    C.SHOP_SPOTS = { -- one next to every built-in station (marked in game)
+        { x = -2744.37, y = -6239.94, z = 4.07, h = -2.306 }, -- Key Lento Police Dept.
+        { x = -6256.46, y = -6814.08, z = 3.05, h = 0.349 }, -- Coast Guard Southwind
+        { x = -5015.88, y = -3376.81, z = 3.32, h = -2.391 }, -- Watson Bay Police Dept.
+        { x = -3960.81, y = -2442.65, z = 25.79, h = -0.401 }, -- Mariana County Sheriff's Office
+        { x = -2674.47, y = -3549.92, z = 8.74, h = 3.035 }, -- Hamlet Police Dept.
+    } :: { any }
     C.SHOP_OWN_M = 25 -- your own patrol car within this distance of the place is the car on show
     C.SHOP_PROMPT_M = 40 -- the prompt at the door exists within this distance
     C.SHOP_CLEAR_M = 3.5 -- nothing else may stand this close to the car spot
@@ -30,6 +36,13 @@ return function(M: any)
     C.SHOP_CARS = {
         D879B1C4 = { name = "VAPID MONTAGNE", price = 300, xp = 0 },
         ["3FEF4C16"] = { name = "VAPID LOWLINE", price = 500, xp = 250 },
+        -- light bar, paint and (not Coquette) police livery; not in V.police_models until bought, so street cars of these models stay civilian
+        ["2349C98F"] = { id = "0xBF0A70C52349C98F", name = "VAPID STANIER", price = 400, xp = 0 }, -- vise-validate: model-hash
+        ["9079F6FE"] = { id = "0x090032E09079F6FE", name = "BRAVADO BISON", price = 800, xp = 250 }, -- vise-validate: model-hash
+        D376E60B = { id = "0x0969E976D376E60B", name = "DUNDREARY LANDSTALKER", price = 1000, xp = 750 }, -- vise-validate: model-hash
+        ["5D528CAE"] = { id = "0x006FB8715D528CAE", name = "BRAVADO BUFFALO", price = 1200, xp = 750 }, -- vise-validate: model-hash
+        ["9626C217"] = { id = "0x1E4C5B339626C217", name = "BRAVADO GAUNTLET", price = 2000, xp = 1500 }, -- vise-validate: model-hash
+        ["3405B7E9"] = { id = "0x96F79E5E3405B7E9", name = "INVETERO COQUETTE", price = 3000, xp = 3000 }, -- vise-validate: model-hash
     }
     C.SHOP_OTHER = { { price = 800, xp = 750 }, { price = 1200, xp = 1500 }, { price = 2000, xp = 3000 } }
     C.SHOW_INPUT_DELAY_S = 0.7 -- the A press that picked the menu row must not buy
@@ -77,13 +90,34 @@ return function(M: any)
     -- ---------------------------------------------------------------------
     V.shop_spot = vise.storage.get("shop_spot")
     V.shop_set_want = false -- F4 button, done on the tick
-    V.shop_blip = nil :: any
+    V.shop_blips = nil :: any
     V.shop_prompt = nil :: any
     V.shop_place_t = 0.0
 
+    -- your own place (F4) plus the built-in ones; one right next to yours gives way to yours
+    local function spots(): { any }
+        local own = V.shop_spot
+        if type(own) ~= "table" or type(own.x) ~= "number" then
+            return C.SHOP_SPOTS
+        end
+        local list = { own }
+        for _, p in C.SHOP_SPOTS do
+            if (p.x - own.x) ^ 2 + (p.y - own.y) ^ 2 > C.SHOP_PROMPT_M ^ 2 then
+                table.insert(list, p)
+            end
+        end
+        return list
+    end
+    local at_x, at_y = 0.0, 0.0 -- where the player was at the last look
     local function spot_of(): any
-        local p = V.shop_spot or C.SHOP_SPOT
-        return if type(p) == "table" and type(p.x) == "number" then p else nil
+        local best, best_d = nil :: any, math.huge
+        for _, p in spots() do
+            local d = (p.x - at_x) ^ 2 + (p.y - at_y) ^ 2
+            if d < best_d then
+                best, best_d = p, d
+            end
+        end
+        return best
     end
     local function door_of(): any
         return C.SHOP_DOOR or spot_of()
@@ -101,12 +135,16 @@ return function(M: any)
         V.shop_prompt = nil
     end
 
+    local function drop_blips()
+        for _, b in V.shop_blips or {} do
+            M.GameUI.remove_blip(b)
+        end
+        V.shop_blips = nil
+    end
+
     function V.shop_place_unload()
         drop_prompt()
-        if V.shop_blip ~= nil then
-            M.GameUI.remove_blip(V.shop_blip)
-            V.shop_blip = nil
-        end
+        drop_blips()
     end
 
     -- locker room row: the way to the shop
@@ -132,10 +170,7 @@ return function(M: any)
                 vise.storage.set("shop_spot", p)
                 log(string.format("shop place: { x = %.2f, y = %.2f, z = %.2f, h = %.3f }", x, y :: number, z :: number, p.h))
                 hint("PATROL CAR SHOP", "The shop is here now. Cars look the way you look.", 5)
-                if V.shop_blip ~= nil then
-                    M.GameUI.remove_blip(V.shop_blip)
-                    V.shop_blip = nil
-                end
+                drop_blips()
                 drop_prompt()
             end
         end
@@ -144,13 +179,24 @@ return function(M: any)
             return
         end
         V.shop_place_t = 1.0
-        local d = door_of()
         local x, y = pos(me)
-        if d == nil or x == nil then
+        if x == nil then
             return
         end
-        if V.shop_blip == nil then
-            V.shop_blip = M.GameUI.blip({ coords = { x = d.x, y = d.y, z = d.z }, style = C.BLIP_STYLE_WAYPOINT, color = C.COLOR_WHITE, icon = "showroom" })
+        at_x, at_y = x, y :: number
+        local d = door_of()
+        if d == nil then
+            return
+        end
+        if V.shop_blips == nil then
+            V.shop_blips = {}
+            for _, p in spots() do
+                table.insert(V.shop_blips, M.GameUI.blip({ coords = { x = p.x, y = p.y, z = p.z }, style = C.BLIP_STYLE_WAYPOINT, color = C.COLOR_WHITE, icon = "showroom" }))
+            end
+        end
+        if V.shop_prompt_at ~= d then
+            drop_prompt() -- another shop is the nearest now
+            V.shop_prompt_at = d
         end
         local near = (d.x - x) ^ 2 + (d.y - (y :: number)) ^ 2 < C.SHOP_PROMPT_M ^ 2
         if not near or not M.on_duty() or V.show ~= nil or vehicle_of(me) ~= nil then
@@ -176,6 +222,8 @@ return function(M: any)
         if view ~= nil then
             vf, vr, vu = view[1], view[2], view[3]
         end
+        local c, sn = math.cos(s.orbit or 0), math.sin(s.orbit or 0)
+        vf, vr = vf * c - vr * sn, vf * sn + vr * c
         local cx, cy, cz = px + fx * vf + rx * vr, py + fy * vf + ry * vr, pz + vu
         local dx, dy, dz = px - cx, py - cy, (pz + 0.9) - cz
         if view ~= nil then
@@ -253,11 +301,17 @@ return function(M: any)
 
     V.shop_gone = {} :: { [string]: number } -- deleted cars -> seconds until we look whether they are really gone
     V.shop_stuck = {} :: { [string]: boolean } -- did not go: hidden, and they never block the car spot
+    -- far under the shop: a hidden car left on the spot still pushed the next one up and away (2026-12-19)
+    local function stash(s: any, car: string)
+        call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", "h,v3,b,b,b,f32->", car, s.spot.x, s.spot.y, s.spot.z - C.SHOP_STASH_M,
+            false, false, false, 0.0)
+    end
     local function drop_car(s: any)
         local car = s.car
         s.car = nil
         if car ~= nil and valid(car) and not (s.own ~= nil and s.own.car == car) then
             hide(car, true) -- out of sight at once
+            stash(s, car)
             if not is_pooled(car) then
                 local ok, err = V.delete_entity(car)
                 if not ok then
@@ -281,8 +335,20 @@ return function(M: any)
     end
 
     local function put(car: string, x: number, y: number, z: number, h: number)
+        -- upright first: a tilted car keeps its tilt through a teleport (zeros, so degrees or radians is no matter)
+        call("ENTITY::SET_ENTITY_ROTATION", "h,v3,i32,b->", car, 0.0, 0.0, 0.0, 2, true)
         call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", "h,v3,b,b,b,f32->", car, x, y, z, false, false, false, 0.0)
         call("ENTITY::SET_ENTITY_HEADING", "h,f32->", car, math.deg(h)) -- degrees, as the garage does
+    end
+    -- onto its wheels and held there. A low car can be caught mid-bounce, nose in the ground: then upright by hand
+    local function settle(s: any, car: string)
+        call("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", "h,b,i32,b->b", car, false, 0, false)
+        call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", car, true)
+        local ok, _, _, fz = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", car)
+        if ok and type(fz) == "number" and math.abs(fz) > 0.2 then
+            log(string.format("showroom: car stood tilted (%.2f), set upright", fz))
+            put(car, s.spot.x, s.spot.y, s.spot.z - 0.35, s.spot.h)
+        end
     end
     local function own_home(s: any)
         local own = s.own
@@ -337,6 +403,7 @@ return function(M: any)
         local own = s.own
         if own ~= nil and valid(own.car) then
             hide(own.car, true)
+            stash(s, own.car) -- own_home / the "own" phase brings it back
             if own.model == s.models[s.idx] then
                 s.phase = "own"
                 return
@@ -372,11 +439,10 @@ return function(M: any)
             elseif s.wait >= 0.4 and s.car == nil then -- the car before needs a moment to be gone
                 s.car = own.car
                 V.shop_touched[own.car] = true
-                put(own.car, s.spot.x, s.spot.y, s.spot.z + 0.3, s.spot.h)
+                put(own.car, s.spot.x, s.spot.y, s.spot.z - 0.2, s.spot.h)
                 hide(own.car, false)
             elseif s.wait >= 1.2 then
-                call("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", "h,b,i32,b->b", own.car, false, 0, false)
-                call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", own.car, true)
+                settle(s, own.car)
                 s.phase = "ready"
                 log("showroom: your own car is on show, model " .. model)
             end
@@ -388,12 +454,13 @@ return function(M: any)
                 fail(s, "The car is gone. Try the next one.", "kept car vanished")
             elseif s.car == nil then
                 s.car = kept.car
-                put(kept.car, s.spot.x, s.spot.y, s.spot.z + 0.3, s.spot.h)
+                put(kept.car, s.spot.x, s.spot.y, s.spot.z - 0.2, s.spot.h)
                 hide(kept.car, false)
                 call("VEHICLE::SET_VEHICLE_DOORS_LOCKED", "h,i32->", kept.car, 2)
             elseif s.wait >= 0.5 then
-                call("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", "h,b,i32,b->b", kept.car, false, 0, false)
-                call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", kept.car, true)
+                settle(s, kept.car)
+                local _, _, z = pos(kept.car) -- a car left hanging shows here
+                log(string.format("showroom: kept car set down, %.1f m from the spot height", (z or 0) - s.spot.z))
                 if kept.look ~= V.shop_looks[short(model)] then
                     kept.look = V.shop_looks[short(model)]
                     V.shop_apply(kept.car)
@@ -415,12 +482,19 @@ return function(M: any)
             for _, veh in nearby_vehicles(me) do
                 s.known[veh] = true
                 if near_spot(s, veh, C.SHOP_CLEAR_M) and not V.shop_stuck[veh] and V.shop_gone[veh] == nil and not is_pooled(veh) and not (s.own ~= nil and s.own.car == veh) then
+                    local ok_v, seen = call("ENTITY::IS_ENTITY_VISIBLE", "h->b", veh)
+                    if ok_v and seen == false and driver_of(veh) == nil then
+                        -- a hidden shop car the game would not delete (forgotten after a script reload): out of the way
+                        V.shop_gone[veh] = 0.0 -- V.shop_settle moves it away on the next tick
+                        log("showroom: invisible car on the spot, moving it away, model " .. tostring(model_of(veh)))
+                        continue
+                    end
                     fail(s, "A car is parked in the way. Move it and come back.", "spot blocked")
                     return
                 end
             end
             local ok, taken = pcall(vise.native.call, "VISE::_CREATE_VEHICLE", "u64,v3,f32->i32",
-                model, s.spot.x, s.spot.y, s.spot.z + 0.3, s.spot.h)
+                model, s.spot.x, s.spot.y, s.spot.z - 0.2, s.spot.h)
             if ok and taken == 0 then
                 return -- the queue is busy: again next tick
             end
@@ -453,8 +527,17 @@ return function(M: any)
             if s.wait < 0.7 then
                 return -- its parts need a moment and it drops onto its wheels
             end
-            call("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", "h,b,i32,b->b", s.car, false, 0, false)
-            call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", s.car, true)
+            settle(s, s.car)
+            -- the game's own "Enforcer Coquette" preset, before the kit so the siren parts go on top. Approved by the
+            -- user 2026-12-19; signature from the game code (h,u32). An error switches it off.
+            if short(model) == "3405B7E9" and not V.preset_off then
+                log("showroom: applying preset A5088879 (Enforcer Coquette)")
+                local ok, err = call("VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH", "h,u32->", s.car, 0xA5088879)
+                if not ok then
+                    V.preset_off = true
+                    log("showroom: preset failed, off: " .. tostring(err))
+                end
+            end
             s.dress = V.shop_dress_show(s.car, model)
             s.phase = "dress"
             if s.dress == nil then
@@ -627,9 +710,18 @@ return function(M: any)
         for m in V.police_models do
             table.insert(models, m)
         end
+        for _, car in C.SHOP_CARS do
+            if car.id ~= nil and not V.police_models[car.id] then
+                table.insert(models, car.id)
+            end
+        end
         table.sort(models, function(a: string, b: string): boolean
-            local pa, pb = offer_of(a).price, offer_of(b).price
-            return if pa ~= pb then pa < pb else a < b
+            local x, y = offer_of(a), offer_of(b)
+            local na, nb = x.order or 1000, y.order or 1000 -- cars without a number come last
+            if na ~= nb then
+                return na < nb
+            end
+            return if x.price ~= y.price then x.price < y.price else a < b
         end)
         if #models == 0 then
             hint("PATROL CAR SHOP", "No patrol car model known yet: drive near a police car once.", 6)
@@ -651,7 +743,8 @@ return function(M: any)
         V.show = s
         drop_prompt()
         bring_model(s)
-        for _, m in models do -- the other cars stream in while the first is built (2026-12-14: faster switching)
+        -- the neighbours stream in while the first is built; not the whole list, it is 10 models now
+        for _, m in { models[s.idx % #models + 1], models[(s.idx - 2) % #models + 1] } do
             if m ~= s.asked then
                 call("STREAMING::REQUEST_MODEL", "u64->", m)
             end

@@ -368,7 +368,7 @@ return function(M: any)
             elseif d > C.FOOT_ESCAPE_M or (s.timer > C.FOOT_CHASE_S and d > C.FOOT_NEAR_KEEP_M) or s.timer > C.FOOT_CHASE_MAX_S then
                 log(string.format("foot flee: got away, %.0f m, %.0f s, best speed %.1f m/s", d, s.timer, s.flee_top or 0))
                 hint("DISPATCH", s.record.name .. " got away. Call closed.", 5)
-                M.add_xp(-15, "the suspect got away")
+                M.add_xp(C.XP.got_away, "the suspect got away")
                 M.clear_stop(true)
             end
             return

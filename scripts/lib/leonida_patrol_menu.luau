@@ -289,6 +289,9 @@ return function(M: any)
         tools:add_action("wpn_anim", "Weapon test: inspect animation", "Next clip name on each press.", function()
             V.weapon_test_want = "anim"
         end)
+        tools:add_action("gate_probe", "Gate probe: write nearby gates to the log", "Stand at the gate. Reads only.", function()
+            V.gate_want = true
+        end)
         tools:add_action("modscan", "Car parts: write list to the log", "", function()
             V.modscan_want = true
         end)
@@ -323,6 +326,19 @@ return function(M: any)
                     build_calls(at, at + 9)
                 end)
             end
+            table.insert(stages, function() -- events (not calls): started now instead of by their timer
+                for _, t in {
+                    { "redlight", "red lights" }, { "speed", "speeding car" }, { "reckless", "careless driver" },
+                } do
+                    local id = t[1]
+                    tests:add_action("ta_ev_" .. id, "Event: " .. t[2], "In your car, on duty, with traffic ahead.", function()
+                        V.ev_want = id
+                    end)
+                end
+                tests:add_action("ta_officerdown", "Event: Officer in distress (11-99)", "Panic alarm and a shoot-out on the street.", function()
+                    V.od_want = true
+                end)
+            end)
             table.insert(stages, build_tools)
             table.insert(stages, build_experiments)
         elseif dev_built and #stages == 0 and V.dev_menus ~= dev_listed then

@@ -5,7 +5,30 @@ All notable changes to Leonida Patrol. Versions follow `MAJOR.MINOR.PATCH`.
 Things marked *(experimental)* use game functions that are not fully verified
 yet: if something misbehaves, please open an issue with your `vise.log`.
 
-## Unreleased
+## 1.1.7 – 2026-12-19
+
+Restart the game once after installing: both plugins changed.
+
+### Added
+- **9 ranks** instead of 6: Cadet (0 XP), Officer I (250), Officer II (500), Officer III (750), Senior Officer (1250), Corporal (2500), Sergeant (3750), Lieutenant (5000), Captain (8000). Your XP is kept, so your rank may read differently than before. *(not tested yet)*
+- **4 more built-in stations**, each with its own patrol car shop: Coast Guard Southwind, Watson Bay Police Department, Mariana County Sheriff's Office and Hamlet Police Department. *(not tested yet)*
+- **6 more patrol cars** in the car shop: Stanier, Bison, Landstalker, Buffalo, Gauntlet and Coquette. They get a roof light bar, paint and police livery (the Coquette is set up like the game's "Enforcer Coquette").
+- **Livery choice** in the car shop: step through all liveries of a car with a live preview, and turn the camera around the car (A / D or right stick). *(not tested yet)*
+- **Hamlet PD gate remote:** on duty near the gate, press **Alt+O** to open or close it.
+- **Uniforms of all departments** in the uniform shop: police, sheriff, coast guard and tactical units, including masks, vests and gloves where the unit has them. *(not tested yet)*
+- **New random event, "Officer in distress" (11-99):** a panic alarm, a shouted radio call and a shoot-out with a gang. *(experimental, not tested yet)*
+- **New call: wrong-way driver.** *(not tested yet)*
+
+### Changed
+- **New car order in the shop:** Stanier, Lowline, Montagne, Buffalo, Landstalker, Bison, Gauntlet, Coquette.
+- **New car requirements:** Stanier $500 (Cadet), Lowline $500 (Officer I), Montagne $300 (Officer II), Buffalo $1200 and Landstalker $1000 (Senior Officer), Bison $800 (Corporal), Gauntlet $2000 (Lieutenant), Coquette $3000 (Captain). *(not tested yet)*
+- **New weapon prices and ranks:** pistol $75, taser $50, shotgun $350 (Officer II), SMG $500 (Senior Officer), rifle $1250 (Lieutenant). Holo sights and the long scope need a matching higher rank. *(not tested yet)*
+- **Unjustified deadly force** now costs 1250 XP instead of 500.
+- **Alt only drives the siren:** it no longer switches the light bar, and the siren starts only while the lights are on. *(not tested yet)*
+
+### Fixed
+- An invisible leftover car could block the shop's car spot. *(not tested yet)*
+- The new patrol cars have a siren sound. *(not tested yet)*
 
 ## 1.1.6 – 2026-12-19
 

@@ -45,7 +45,7 @@ return function(M: any)
         pistol = { slots = {
             muzzle(P("suppressor", "Suppressor", 150, 0xa789560f, QUIET), P("compensator", "Compensator", 95, 0xfa359386, KICK)),
             light(P("flashlight", "Flashlight", 60, 0x7fdafdbc, LIGHT)),
-            sight(P("red_dot", "Red Dot", 120, 0x4d521c5e, DOT), P("holo_sight", "Holo Sight", 220, 0x3fb2591a, HOLO, 3)),
+            sight(P("red_dot", "Red Dot", 120, 0x4d521c5e, DOT), P("holo_sight", "Holo Sight", 220, 0x3fb2591a, HOLO, 5)),
             magazine(0x82896332, {}, P("extended_magazine", "Extended Magazine", 200, 0xc341b5d9, "Holds more rounds.")),
         } },
         shotgun = { slots = {
@@ -57,7 +57,7 @@ return function(M: any)
         smg = { slots = {
             muzzle(P("suppressor", "Suppressor", 220, 0x935a2d71, QUIET)),
             light(P("flashlight", "Flashlight", 80, 0x9c85ada2, LIGHT)),
-            sight(P("red_dot", "Red Dot", 140, 0x4b37022e, DOT), P("holo_sight", "Holo Sight", 240, 0x7579a82d, HOLO, 4)),
+            sight(P("red_dot", "Red Dot", 140, 0x4b37022e, DOT), P("holo_sight", "Holo Sight", 240, 0x7579a82d, HOLO, 7)),
             magazine(0xfa3c2134, { 0xf111bdc7 }, P("extended_magazine", "Second Magazine", 180, 0xaaaa9af9, "Another magazine.")),
             grip(P("vertical_grip", "Angled Grip", 90, 0xf3a382f8, "Adds an angled front grip."),
                 P("vertical_grip", "Angled Grip II", 110, 0x6a8af0cd, "A second angled grip.")),
@@ -68,7 +68,7 @@ return function(M: any)
             light(P("flashlight", "Flashlight", 90, 0x8d265c55, LIGHT), P("flashlight", "Flashlight II", 120, 0x77d431b1, LIGHT)),
             sight(P("red_dot", "Red Dot", 160, 0xbac978de, DOT), P("holo_sight", "Holo Sight", 260, 0x799a1cb0, HOLO),
                 P("scope", "Scope", 320, 0xc46e2fae, "Magnifies the sight picture."),
-                P("scope", "Long Scope", 380, 0xcefbb8b9, "Magnifies further.", 6)),
+                P("scope", "Long Scope", 380, 0xcefbb8b9, "Magnifies further.", 9)),
             magazine(0x2b2bf784, { 0x4fe8c0f5, 0xe353389d, 0xd5149c20, 0x468e5a36 },
                 P("extended_magazine", "Extended Magazine", 220, 0x58e0fedb, "Holds more rounds.")),
             grip(P("vertical_grip", "Vertical Grip", 110, 0x53f74b88, "Adds an upright front grip."),

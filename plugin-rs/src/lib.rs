@@ -33,6 +33,7 @@ macro_rules! modules {
 // one line per module
 modules! {
     backup,
+    gate,
     group,
     locker,
     shop,

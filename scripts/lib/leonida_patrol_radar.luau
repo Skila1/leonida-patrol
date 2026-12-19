@@ -143,10 +143,10 @@ return function(M: any)
     V.end_event = end_event
 
     local function busy(): boolean
-        return M.stop() ~= nil or M.search() ~= nil or M.offer() ~= nil or V.respond ~= nil or V.scene ~= nil
+        return M.stop() ~= nil or M.search() ~= nil or M.offer() ~= nil or V.respond ~= nil or V.scene ~= nil or V.od ~= nil
     end
 
-    local function start_event(me: string)
+    local function start_event(me: string, want: string?)
         local mine = vehicle_of(me)
         if mine == nil then
             V.ev_timer = 20 -- events only while the officer is in a car
@@ -170,6 +170,11 @@ return function(M: any)
         end
         local c = pick(cands)
         local def = pick(C.EVENTS)
+        for _, d in C.EVENTS do -- the test menu names one
+            if d.id == want then
+                def = d
+            end
+        end
         call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", c.h, true, true)
         call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", c.drv, true, true)
         V.keep_driver(c.drv, true)
@@ -187,6 +192,21 @@ return function(M: any)
     end
 
     function V.update_events(me: string, dt: number)
+        local want = V.ev_want -- the test menu asks for one now, instead of the timer
+        if want ~= nil then
+            V.ev_want = nil
+            if not M.on_duty() then
+                hint("TEST EVENT", "Go on duty first.", 5)
+            elseif busy() then
+                hint("TEST EVENT", "Finish the stop, call or scene first.", 5)
+            else
+                end_event("test")
+                start_event(me, want)
+                if V.event == nil then
+                    hint("TEST EVENT", "No car to use. Sit in your car with moving traffic 20-75 m away.", 6)
+                end
+            end
+        end
         local e = V.event
         if not M.on_duty() then
             if e ~= nil then

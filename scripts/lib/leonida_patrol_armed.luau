@@ -179,7 +179,7 @@ return function(M: any)
                 elseif dist_between(me, s.driver) > C.ARMED_ESCAPE_M
                     or (s.timer > 80 and dist_between(me, s.driver) > C.FOOT_NEAR_KEEP_M) or s.timer > C.FOOT_CHASE_MAX_S then
                     hint("DISPATCH", s.record.name .. " got away. Call closed.", 5)
-                    M.add_xp(-15, "the suspect got away")
+                    M.add_xp(C.XP.got_away, "the suspect got away")
                     M.clear_stop(true)
                 end
             end

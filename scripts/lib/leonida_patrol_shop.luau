@@ -19,7 +19,7 @@ return function(M: any)
         { id = "full", name = "FULL POLICE LOOK", slots = {}, view = { 5.5, 5.0, 2.2 }, info = "Puts every police part on, in the original paint." },
         { id = "bar", name = "ROOF LIGHT BAR", slots = { 0x3B15E7E2 }, view = { 5.5, 4.5, 2.8 }, info = "The blue lights on the roof." },
         { id = "inside", name = "INSIDE LIGHTS", slots = { 0x216993EA }, view = { -6.5, 3.5, 1.7 }, info = "The blue lights behind the windows." },
-        { id = "livery", name = "POLICE LIVERY", slots = { 0x805D8F10, 0x8AC08784 }, view = { 1.5, 7.5, 1.5 }, info = "Lettering and stripes." },
+        { id = "livery", name = "POLICE LIVERY", slots = { 0x805D8F10, 0x8AC08784 }, view = { 1.5, 7.5, 1.5 }, info = "Left / right: all liveries of this car." },
         { id = "push", name = "PUSH BAR", slots = { 0x7057084C }, view = { 6.5, 3.0, 1.3 }, info = "The steel bar at the front." },
         { id = "cage", name = "PRISONER CAGE", slots = { 0xD628C6AD }, view = { -4.5, 5.5, 1.9 }, info = "The grid behind the seats." },
         { id = "paint", name = "PAINT", slots = {}, view = { 3.5, 7.0, 1.7 }, info = "Drive around to find more colours." },
@@ -37,7 +37,45 @@ return function(M: any)
 
     -- Parts that differ on street cars of the same model: always use the one seen in game. The Montagne the kit was learned
     -- from carries another interior item (AE17F492) in the cage slot.
-    C.SHOP_FIX = { D879B1C4 = { [0xD628C6AD] = 0x009A9996 } }
+    -- Police livery of the other shop cars (Florinida Research Library: the factory police configuration with the same
+    -- light bar). Coquette and Tempesta have none. Forced here, so a plain livery item read from the car does not win.
+    C.SHOP_FIX = {
+        D879B1C4 = { [0xD628C6AD] = 0x009A9996 },
+        ["2349C98F"] = { [0x805D8F10] = 0x86CFFC62 }, -- Stanier
+        ["9079F6FE"] = { [0x805D8F10] = 0x8D9FE77C }, -- Bison
+        D376E60B = { [0x805D8F10] = 0xC42F5333 }, -- Landstalker
+        ["5D528CAE"] = { [0x805D8F10] = 0x888559CA }, -- Buffalo
+        ["9626C217"] = { [0x805D8F10] = 0x706CDACC }, -- Gauntlet
+        ["3405B7E9"] = { [0xDDB76582] = 0x152CC695 }, -- Coquette ("Enforcer Coquette", factory configuration 1)
+    }
+
+    -- Every livery part of the model in the Florinida Research Library (names unknown; police ones first). The livery row
+    -- steps through them.
+    C.SHOP_LIVERY_SLOT = 0x805D8F10
+    C.SHOP_LIVERIES = {
+        D879B1C4 = "95751F71 66413F71 43D8DA44 71EB6445 6F1A2174 9F9301AD 3D690294 FEC0D8CA AB9C92FD 8E65DEB6 6314F401 B692B4DF 87E79DD1 02E0F0AD 85F2AB67 F8C22680 46EA1EE2 BB80D2F4 BCF7DFE4 E6D704FD E0B8B562 F2986DE8",
+        ["3FEF4C16"] = "4E51BE6B 4AE8BDA5 7D06B144 162FF782 7F8BC244 28CEAB33 D5EA6F54 508943C6 5A205855",
+        ["2349C98F"] = "86CFFC62 DEC09781 0A172919 92B1CE13 5D43F1B3 5EA3A9CD 4CA7E552 6F2526CE 6DFD4C93",
+        ["9079F6FE"] = "8D9FE77C A4245F9D EFC390DD 2CC247ED 4384A639 C20D23F7 548E323B B2DAE042 719E7CF6 2AD7DEA3",
+        D376E60B = "C42F5333 16451492 282835E9 2C2E888E",
+        ["5D528CAE"] = "888559CA 2345C806 E94E2194 7EBE88D0 99B774CA 05945925 CF9815D3 E8B3EED0",
+        ["9626C217"] = "706CDACC 5EBD43E5 35829E27",
+    }
+
+    -- The Coquette has no police livery anywhere (Library Livery-options.csv): its own sticker designs, in another slot
+    C.SHOP_LIVERIES["3405B7E9"] = "152CC695 691671E7 F5EACF7E EEF40988 9BDAAC8F 5F3DB25C D70B8554 9CDEBAB9 65C1B399"
+    C.SHOP_LIVERY_SLOTS = { ["3405B7E9"] = 0xDDB76582 } -- entry 1 is the factory "Enforcer Coquette" one
+    local function liv_slot(model: string): number
+        return C.SHOP_LIVERY_SLOTS[string.upper(string.sub(model, -8))] or C.SHOP_LIVERY_SLOT
+    end
+    local function row_of(model: string, row: any): any
+        if row.id ~= "livery" or liv_slot(model) == C.SHOP_LIVERY_SLOT then
+            return row
+        end
+        local out = table.clone(row)
+        out.slots = { liv_slot(model) }
+        return out
+    end
 
     -- saved: items per model ("shop_items"), paid look per model ("shop_looks"), colours found ("shop_paints")
     local function saved_table(key: string): any
@@ -169,7 +207,9 @@ return function(M: any)
         for _, row in C.SHOP_ROWS do
             for _, slot in row.slots do
                 local item = has[slot]
-                if item ~= nil and known[slot] ~= item and fix[slot] == nil then
+                -- a livery you picked must not become the model's default
+                if item ~= nil and known[slot] ~= item and fix[slot] == nil
+                    and not (slot == C.SHOP_LIVERY_SLOT and C.SHOP_LIVERIES[key] ~= nil) then
                     known[slot] = item
                     saved[hex(slot)] = hex(item)
                     learned = true
@@ -520,9 +560,20 @@ return function(M: any)
     end
 
     local function set_part(shop: any, row: any, on: boolean)
+        if row.id == "livery" then
+            shop.liv = if not on then 0 elseif shop.liv > 0 then shop.liv else 1
+        end
         for _, slot in row.slots do
             local item = shop.known[slot]
-            if item ~= nil then
+            if row.id == "livery" and slot == liv_slot(shop.model) then
+                -- the one fitted before may not be listed by the game: take it off by name
+                if shop.fitted ~= nil and item_in(shop.car, slot) ~= shop.fitted then
+                    remove(shop.car, shop.fitted)
+                end
+                item = shop.liveries[math.max(shop.liv, 1)]
+                shop.fitted = if on then item else nil
+                set_slot(shop, slot, shop.fitted)
+            elseif item ~= nil then
                 if not on and item_in(shop.car, slot) ~= item then
                     remove(shop.car, item) -- on the car, but not listed by the game
                 end
@@ -590,13 +641,39 @@ return function(M: any)
 
     function V.shop_start(s: any, car: string, model: string): boolean
         local has = read_car(car)
+        local ls = liv_slot(model)
+        has[ls] = item_in(car, ls)
         local known = items_of(model, has)
         local shop: any = { car = car, model = model, known = known, at = 1, t = 0.0, msg = nil, msg_t = 0.0, want = {}, check = nil, again = false,
-            name = V.shop_offer(model).name, rows = {}, on = {}, base = {}, paints = {}, paint = 0, base_paint = 0 }
-        for _, row in C.SHOP_ROWS do
+            name = V.shop_offer(model).name, rows = {}, on = {}, base = {}, paints = {}, paint = 0, base_paint = 0,
+            liveries = {}, liv = 0, base_liv = 0 }
+        local listed_parts = C.SHOP_LIVERIES[string.upper(string.sub(model, -8))]
+        if listed_parts ~= nil then -- no list (Coquette): the part the car reports is a blank civilian one
+            table.insert(shop.liveries, known[ls])
+        end
+        for text in string.gmatch(listed_parts or "", "%x+") do
+            local item = tonumber(text, 16)
+            if item ~= known[ls] then
+                table.insert(shop.liveries, item)
+            end
+        end
+        for _, base_row in C.SHOP_ROWS do
+            local row = row_of(model, base_row)
             local can, on = #row.slots == 0, row_on(car, row, has, known)
             for _, slot in row.slots do
                 can = can or known[slot] ~= nil
+            end
+            if row.id == "livery" then
+                -- not listed by the game: the one you paid for is what the car carries
+                local look = V.shop_looks[short(model)]
+                local paid = if look ~= nil and type(look.livery) == "string" then tonumber(look.livery, 16) else nil
+                local listed = table.find(shop.liveries, has[ls])
+                    or (if on and paid ~= nil then table.find(shop.liveries, paid) else nil)
+                can = #shop.liveries > 0
+                shop.liv = listed or (if on and #shop.liveries > 0 then 1 else 0)
+                on = on or listed ~= nil
+                shop.base_liv = shop.liv
+                shop.fitted = shop.liveries[shop.liv]
             end
             if can then
                 table.insert(shop.rows, row)
@@ -641,6 +718,9 @@ return function(M: any)
         if row.id == "full" then
             return false -- its parts are counted one by one
         end
+        if row.id == "livery" then
+            return shop.liv ~= shop.base_liv
+        end
         if row.id == "paint" then
             return shop.paint ~= shop.base_paint
         end
@@ -663,6 +743,8 @@ return function(M: any)
             return shop.paints[shop.paint].name
         elseif row.id == "full" then
             return if is_full(shop) then "ON" else "OFF"
+        elseif row.id == "livery" then
+            return if shop.liv == 0 then "OFF" else string.format("%d OF %d", shop.liv, #shop.liveries)
         end
         return if shop.on[row.id] then "ON" else "OFF"
     end
@@ -676,6 +758,9 @@ return function(M: any)
         end
         for _, row in shop.rows do
             if #row.slots > 0 and changed(shop, row) then
+                if row.id == "livery" then
+                    shop.liv = shop.base_liv
+                end
                 set_part(shop, row, shop.base[row.id])
             end
         end
@@ -707,7 +792,8 @@ return function(M: any)
         end
         local p = shop.paints[shop.paint]
         local paint = if p.item ~= nil then hex(p.item) else "black"
-        V.shop_looks[short(shop.model)] = { off = off, paint = paint }
+        local livery = shop.liveries[shop.liv]
+        V.shop_looks[short(shop.model)] = { off = off, paint = paint, livery = if livery ~= nil then hex(livery) else nil }
         save_state()
         vise.storage.set("shop_looks", V.shop_looks)
         log(string.format("shop: paid $%d, off: %s, paint %s", sum, table.concat(off, " "), paint))
@@ -723,15 +809,28 @@ return function(M: any)
             return
         end
         local has = read_car(car)
+        local ls = liv_slot(model)
+        has[ls] = item_in(car, ls)
         V.shop_touched[car] = true
         local known = items_of(model, has)
         local off: { [string]: boolean } = {}
         for _, id in look.off or {} do
             off[id] = true
         end
-        for _, row in C.SHOP_ROWS do
+        local pick = if type(look.livery) == "string" then tonumber(look.livery, 16) else nil
+        if pick ~= nil then
+            -- the default the car was dressed with may not be listed by the game: take it off by name
+            local old = known[ls]
+            if old ~= nil and old ~= pick then
+                remove(car, old)
+            end
+            known[ls] = pick
+        end
+        for _, base_row in C.SHOP_ROWS do
+            local row = row_of(model, base_row)
             local on = not off[row.id]
-            if #row.slots > 0 and row_on(car, row, has, known) ~= on then
+            local other = on and row.id == "livery" and pick ~= nil and has[ls] ~= pick
+            if #row.slots > 0 and (other or row_on(car, row, has, known) ~= on) then
                 for _, slot in row.slots do
                     if on and known[slot] ~= nil then
                         fit(car, slot, known[slot])
@@ -779,6 +878,13 @@ return function(M: any)
             return
         end
         local inp = vise.input
+        -- turn the camera around the car: A / D or the right stick
+        local rx = inp.pad_axis("RX") or 0
+        local turn = (if inp.is_down("D") then 1 else 0) - (if inp.is_down("A") then 1 else 0) + (if math.abs(rx) > 0.25 then rx else 0)
+        if turn ~= 0 then
+            s.orbit = (s.orbit or 0) + turn * 1.8 * dt
+            V.show_aim(s, shop.car, shop.rows[shop.at].view)
+        end
         local up = inp.pad_just_pressed("DPAD_UP") or inp.just_pressed("UP")
         local down = inp.pad_just_pressed("DPAD_DOWN") or inp.just_pressed("DOWN")
         local left = inp.pad_just_pressed("DPAD_LEFT") or inp.just_pressed("LEFT")
@@ -787,6 +893,7 @@ return function(M: any)
         if up or down then
             local n = #shop.rows
             shop.at = if down then shop.at % n + 1 else (shop.at - 2) % n + 1
+            s.orbit = nil -- each row has its own view
             V.show_aim(s, shop.car, shop.rows[shop.at].view)
         elseif press or left or right then
             local row = shop.rows[shop.at]
@@ -797,6 +904,12 @@ return function(M: any)
                 else
                     make_full(shop)
                 end
+            elseif row.id == "livery" then
+                local n = #shop.liveries + 1 -- and OFF
+                shop.liv = (shop.liv + (if left then -1 else 1)) % n
+                set_part(shop, row, shop.liv > 0)
+                log(string.format("shop: livery %d of %d = %s", shop.liv, #shop.liveries,
+                    if shop.fitted ~= nil then hex(shop.fitted) else "off"))
             elseif row.id == "paint" then
                 local n = #shop.paints
                 set_paint(shop, if left then (shop.paint - 2) % n + 1 else shop.paint % n + 1)
@@ -808,6 +921,7 @@ return function(M: any)
         elseif inp.pad_just_pressed("B") or inp.just_pressed("BACKSPACE") then
             local car = shop.car
             V.shop_revert(s)
+            s.orbit = nil
             s.t = 0 -- the same press must not close the showroom too
             V.show_aim(s, car)
         end
@@ -852,6 +966,7 @@ return function(M: any)
             y += 68
         end
         text(shop.msg or shop.rows[shop.at].info, x, y + 26, 14, if shop.msg ~= nil then { 255, 190, 120, 1 } else C.HUD_SOFT, "left", true)
+        text("Turn the camera: A / D or right stick.", x, y + 52, 14, C.HUD_SOFT, "left", true)
         text(string.format("TOTAL $%d", total(shop)), x, H - 220, 24, white)
         text(string.format("YOU HAVE $%d", V.pay), x + w, H - 217, 18, { 139, 224, 166, 1 }, "right")
         local px = x

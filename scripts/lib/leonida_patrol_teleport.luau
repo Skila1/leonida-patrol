@@ -124,7 +124,27 @@ return function(M: any)
         end
     end)
 
+    -- Hamlet PD gate remote (leonida_rs gate.rs): the hint stays on screen as long as the player is at the gate
+    local gate_toast: any = nil
+    local function gate_hint(me: string)
+        local x, y = pos(me)
+        if x == nil or y == nil then
+            return
+        end
+        local dx, dy = x + 2684.6, y + 3561.5
+        if M.on_duty() and dx * dx + dy * dy < 30 * 30 then
+            if gate_toast == nil and rs_ready then
+                gate_toast = hint("HAMLET PD GATE", "You have the remote for this gate.", 1e9,
+                    { key = "gate", label = "Open / close gate" })
+            end
+        elseif gate_toast ~= nil then
+            gate_toast.expires = 0
+            gate_toast = nil
+        end
+    end
+
     function V.update_teleport(me: string, dt: number)
+        gate_hint(me)
         if not rs_ready then
             rs_waited += dt
             if rs_waited >= 15 and rs_waited - dt < 15 then
@@ -136,6 +156,14 @@ return function(M: any)
                 rs_ping = 5.0
                 vise.events.emit("lp.rs.ping")
             end
+        end
+        if V.gate_want and rs_ready then
+            V.gate_want = nil
+            vise.events.emit("lp.rs.gate", V.hex(me))
+        end
+        if V.gate_toggle then
+            V.gate_toggle = nil
+            if rs_ready then vise.events.emit("lp.rs.gate.toggle", V.hex(me)) end
         end
         if rs_job ~= nil then
             rs_job.t += dt

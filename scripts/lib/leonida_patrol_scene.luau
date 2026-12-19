@@ -762,7 +762,7 @@ C.TOW_PARTS = { { 0x1C9DD6FE, 0x68A0F7A2 }, { 0x428C78D4, 0xC5B4142F }, { 0xE8EA
                 elseif index == 10 then
                     a.arrested = true
                     V.note("arrest", a.rec.breath_tested == true)
-                    add_xp(if a.rec.breath_tested then 80 else 20, "DUI arrest at an accident")
+                    add_xp(if a.rec.breath_tested then C.XP.dui_scene else C.XP.dui_scene_untested, "DUI arrest at an accident")
                     hint("ARREST", a.rec.name .. " is taken away by transport.", 5)
                     release_ped(a.ped)
                     delete(a.ped)

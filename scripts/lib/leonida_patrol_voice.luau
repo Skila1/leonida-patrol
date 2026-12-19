@@ -64,6 +64,8 @@ return function(M: any)
     C.VOICE_CHARS = { [0x072B3FF4] = "jason", [0xD058819F] = "lucia" }
     C.VOICE_PLACE_M = 2500 -- farther than this from every place: "near your position"
     C.VOICE_LEN = {
+        -- officer in distress (11-99): panic alarm and the shouted call (tools/make_dispatch_voice.py, ONLY=j_od_)
+        j_od_alarm = 1.90, j_od_1 = 2.34, j_od_2 = 3.23, j_od_3 = 3.15, j_od_4 = 2.41, j_od_5 = 3.27,
         intro_1 = 1.98,
         intro_2 = 1.73,
         kind_traffic = 1.49,

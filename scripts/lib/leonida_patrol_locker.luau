@@ -494,9 +494,9 @@ return function(M: any)
     C.ARMORY = { -- order = card order of the design (sidearm, taser, long guns, melee); id = picture name
         { id = "pistol", text = "Klose K17", slot = "side", rank = 1, price = 100, info = "Standard duty pistol." },
         { id = "taser", text = "Coil Shocker", slot = "taser", rank = 1, price = 75, info = "Taser. Stops people without killing them." },
-        { id = "shotgun", text = "Girardi AZ1200", slot = "long", rank = 3, price = 300, info = "Patrol shotgun with a pump action." },
-        { id = "smg", text = "Vom Feuer VF5", slot = "long", rank = 4, price = 500, info = "Submachine gun for close calls." },
-        { id = "rifle", text = "Duke 556", slot = "long", rank = 5, price = 900, info = "Rifle for the worst days." },
+        { id = "shotgun", text = "Girardi AZ1200", slot = "long", rank = 5, price = 300, info = "Patrol shotgun with a pump action." },
+        { id = "smg", text = "Vom Feuer VF5", slot = "long", rank = 7, price = 500, info = "Submachine gun for close calls." },
+        { id = "rifle", text = "Duke 556", slot = "long", rank = 8, price = 900, info = "Rifle for the worst days." },
         { id = "baton", text = "Baton", slot = "melee", rank = 1, price = 25, info = "Melee. Replaces the knife." },
         { id = "knife", text = "Combat Knife", slot = "melee", rank = 2, price = 50, info = "Melee. Replaces the baton." },
     }
@@ -618,8 +618,17 @@ return function(M: any)
         return idx
     end
 
+    -- the panels wait 10 s after a (re)load (C.UI_WAIT_S): say so instead of showing the old list menu
+    local function panels_loading(title: string): boolean
+        if V.UI == nil or V.ui_ready or V.panel_off then
+            return false
+        end
+        hint(title, "Still loading, try again in a few seconds.", 3)
+        return true
+    end
+
     function V.open_store(me: string)
-        if V.talk_open or GameUI.is_menu_open() then
+        if V.talk_open or GameUI.is_menu_open() or panels_loading("WEAPON STORE") then
             return
         end
         local have = rank_index()
@@ -689,7 +698,7 @@ return function(M: any)
     end
 
     function V.open_locker(me: string)
-        if V.talk_open or GameUI.is_menu_open() then
+        if V.talk_open or GameUI.is_menu_open() or panels_loading("LOCKER ROOM") then
             return
         end
         if V.open_panel ~= nil and V.open_panel("locker", 0) then

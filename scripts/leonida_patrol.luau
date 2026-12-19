@@ -1,5 +1,5 @@
 -- Leonida Patrol: play as a police officer in GTA VI (VISE Luau mod)
--- voice clips per character, 2026-12-17d (pursuit units patrol first) (scene map symbols)
+-- voice clips per character, 2026-12-17d (pursuit units patrol first) (scene map symbols) (gate probe) (gate hint 2)
 --
 -- Go on duty at your police station, take dispatch callouts, pull drivers over,
 -- check licenses, search cars, write citations, chase suspects who run, arrest
@@ -153,8 +153,11 @@ C.BLIP_STYLE_WAYPOINT = 0x85C4987B
 
 C.RANKS = {
     { xp = 0, name = "Cadet" },
-    { xp = 250, name = "Officer" },
+    { xp = 250, name = "Officer I" },
+    { xp = 400, name = "Officer II" },
+    { xp = 550, name = "Officer III" },
     { xp = 750, name = "Senior Officer" },
+    { xp = 1100, name = "Corporal" },
     { xp = 1500, name = "Sergeant" },
     { xp = 3000, name = "Lieutenant" },
     { xp = 6000, name = "Captain" },
@@ -376,6 +379,7 @@ C.CONTROLS = {
     command = { "Alt+G", "X" },
     backup = { "Alt+B", "Hold D-pad Up" },
     hud = { "Alt+H", "F4 menu" },
+    gate = { "Alt+O", "Alt+O" },
 }
 
 local function ctl(name: string): string
@@ -422,6 +426,14 @@ C.SAME_SPOT_M = 40 -- two stations closer than this are the same station
 C.BUILTIN_STATIONS = {
     -- Key Lento Police Dept., at the entrance arcade
     { builtin = "key_lento_pd", kind = "police", x = -2770.49, y = -6238.07, z = 3.83 },
+    -- Coast Guard Southwind
+    { builtin = "coast_guard_southwind", kind = "police", x = -6233.28, y = -6804.36, z = 3.03 },
+    -- Watson Bay Police Dept.
+    { builtin = "watson_bay_pd", kind = "police", x = -4980.97, y = -3367.13, z = 4.10 },
+    -- Mariana County Sheriff's Office
+    { builtin = "mariana_county_so", kind = "sheriff", x = -3979.07, y = -2426.96, z = 26.52 },
+    -- Hamlet Police Dept.
+    { builtin = "hamlet_pd", kind = "police", x = -2662.40, y = -3541.31, z = 10.45 },
 }
 
 local function as_station(v: any, kind: string?): Station?
@@ -1781,9 +1793,9 @@ local function book_prisoner(p: Prisoner, by_transport: boolean, keep: boolean?)
     arrests += 1
     vise.storage.set("arrests", arrests)
     if by_transport then
-        add_xp(40, p.name .. " picked up by prisoner transport")
+        add_xp(C.XP.transport, p.name .. " picked up by prisoner transport")
     else
-        add_xp(80, p.name .. " booked at the station")
+        add_xp(C.XP.booking, p.name .. " booked at the station")
     end
     V.note("booked", p.case)
 end
@@ -1821,11 +1833,11 @@ local function finish_with_arrest(s: Stop)
     local case = nil
     if arrest_justified(r) then
         local bonus = if r.evaded then 40 else 0
-        add_xp(100 + bonus, "lawful arrest of " .. r.name)
+        add_xp(C.XP.arrest + bonus, "lawful arrest of " .. r.name)
         V.note("arrest", true)
         case = V.make_case(r)
     else
-        add_xp(-50, "wrongful arrest, " .. r.name .. " had done nothing to justify it")
+        add_xp(C.XP.wrongful_arrest, "wrongful arrest, " .. r.name .. " had done nothing to justify it")
         V.note("arrest", false)
     end
     take_into_custody(s.driver, r.name, case)
@@ -1863,10 +1875,10 @@ local function finish_with_citation(s: Stop, o: any)
         citations += 1
         vise.storage.set("citations", citations)
         local backed = o.proof == nil or (r :: any)[o.proof] == true
-        add_xp(if backed then 50 else 35, string.format("$%d ticket to %s: %s", o.fine, r.name, string.lower(o.text)))
+        add_xp(if backed then C.XP.ticket_proof else C.XP.ticket, string.format("$%d ticket to %s: %s", o.fine, r.name, string.lower(o.text)))
         V.note("ticket", true, backed)
     else
-        add_xp(-10, string.format("ticket for %s, %s will contest it", string.lower(o.text), r.name))
+        add_xp(C.XP.ticket_contested, string.format("ticket for %s, %s will contest it", string.lower(o.text), r.name))
         V.note("ticket", false)
     end
     if arrest_justified(r) then
@@ -1883,15 +1895,15 @@ end
 local function finish_with_release(s: Stop)
     local r = s.record
     if arrest_justified(r) then
-        add_xp(-25, "you let " .. r.name .. " go with a reason to arrest them")
+        add_xp(C.XP.let_go, "you let " .. r.name .. " go with a reason to arrest them")
         V.note("release", "bad")
     elseif s.ticketed then
         log("stop ended after the tickets (paid out when written)")
     elseif citation_justified(r, s.kind) then
-        add_xp(5, "verbal warning for " .. r.name)
+        add_xp(C.XP.warning, "verbal warning for " .. r.name)
         V.note("release", "warn")
     else
-        add_xp(15, "polite stop, " .. r.name .. " was clean")
+        add_xp(C.XP.polite_stop, "polite stop, " .. r.name .. " was clean")
         V.note("release", "clean")
     end
     V.radio_clear()
@@ -2515,7 +2527,7 @@ function V.use_of_force(me: string, stage_in: string, r: any)
     if stage_in == "armed_fight" or stage_in == "armed_run" then
         -- an armed suspect who attacked or ran: the shooting is reviewed, but it is no misconduct
         log("use of force: armed suspect, reviewed")
-        add_xp(-100, "use of force under review")
+        add_xp(C.XP.force_review, "use of force under review")
         V.note("force", "review")
         hint("INTERNAL AFFAIRS", "An armed suspect was shot after attacking or fleeing. The shooting is under review.", 8)
         return
@@ -2523,7 +2535,7 @@ function V.use_of_force(me: string, stage_in: string, r: any)
     local stage = if stage_in == "foot_chase" then "pursuit" else stage_in
     if stage == "pursuit" and r ~= nil and r.warrant then
         log("use of force: fleeing suspect with a warrant, reviewed")
-        add_xp(-100, "use of force under review")
+        add_xp(C.XP.force_review, "use of force under review")
         V.note("force", "review")
         hint("INTERNAL AFFAIRS", "A fleeing suspect with a warrant was shot. The shooting is under review.", 8)
         return
@@ -2534,7 +2546,7 @@ function V.use_of_force(me: string, stage_in: string, r: any)
     local why = if stage == "custody" then "You killed a prisoner in your custody."
         elseif stage == "pursuit" then "You shot a fleeing suspect who posed no deadly threat."
         else "You shot a suspect who posed no threat."
-    add_xp(-500, "unjustified use of deadly force")
+    add_xp(C.XP.deadly_force, "unjustified use of deadly force")
     V.note("force", "bad")
     hint("INTERNAL AFFAIRS", why .. string.format(" You are suspended for %d minutes.", C.SUSPEND_S // 60), 10)
     V.want_suspend = true
@@ -2822,6 +2834,10 @@ function V.update_respond(me: string, dt: number)
         return
     end
     V.cancel_respond(nil)
+    if r.kind.officerdown then
+        V.od_begin(me) -- lib/leonida_patrol_officerdown.luau
+        return
+    end
     if r.kind.scene then
         if not V.begin_scene(me, r.kind, r.place) then
             hint("DISPATCH", "On scene at " .. r.place.name .. ", but the accident has already been cleared. Call closed.", 6)
@@ -3230,7 +3246,7 @@ local function issue_duty_kit(me: string)
     call("WEAPON::_REFILL_AMMO_IN_CURRENT_PED_WEAPON", "h->b", me)
 end
 
--- Locker room (gear for duty pay, patrol car): lib/leonida_patrol_locker.luau
+-- Locker room (gear for duty pay, patrol car): lib/leonida_patrol_locker.luau.
 require("leonida_patrol_locker")({ C = C, V = V, GameUI = GameUI, log = log, hint = hint, call = call, pos = pos,
     valid = valid, driver_of = driver_of, dist_between = dist_between, vehicle_of = vehicle_of,
     nearby_vehicles = nearby_vehicles, go_off_duty = function() want_duty = true end,
@@ -3482,7 +3498,8 @@ require("leonida_patrol_menu")({ C = C, V = V, log = log, MenuBridge = MenuBridg
 -- Keyboard bindings: defaults below, overridden by the "keybinds" table in storage (the launcher writes it while
 -- the game is closed). A binding is text like "Alt+P", "Shift+Q" or "F6"; changes apply at the next game start.
 C.KEYBIND_DEFAULTS = { duty = "Alt+P", accept = "Alt+Y", stop = "Alt+R", finish = "Alt+X", transport = "Alt+T",
-    hud = "Alt+H", backup = "Alt+B", command = "Alt+G", lights = "Q", pattern = "Shift+Q" }
+    hud = "Alt+H", backup = "Alt+B", command = "Alt+G", lights = "Q", pattern = "Shift+Q",
+    gate = "Alt+O" }
 function V.parse_bind(text: any): ({ key: string, alt: boolean, ctrl: boolean, shift: boolean })?
     if type(text) ~= "string" then return nil end
     local b = { key = "", alt = false, ctrl = false, shift = false }
@@ -3667,12 +3684,16 @@ do
         for _, m in saved do
             if type(m) == "string" then
                 V.owned_models[m] = true
+                V.police_models[m] = true -- a car from the shop is a police car
             end
         end
     end
 end
+-- the Tempesta is no service car (2026-12-19): out of the shop, also for who bought it
+V.police_models["0xC5DFEB180225A12A"], V.owned_models["0xC5DFEB180225A12A"] = nil, nil -- vise-validate: model-hash
 function V.own_model(model: string)
     V.owned_models[model] = true
+    V.police_models[model] = true
     local list = {}
     for m in V.owned_models do
         table.insert(list, m)
@@ -3820,7 +3841,7 @@ local function update_targets(me: string, dt: number)
     end
     local d = dist(px :: number, py :: number, pz :: number, tx :: number, ty :: number, tz :: number)
     local ok, on = pcall(vise.native.call, "GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD", "v3,buf,buf->b",
-        tx, ty, (tz :: number) + 2.2, proj_x, proj_y)
+        tx, ty, (tz :: number) + (if target == st.driver then 1.1 else 2.2), proj_x, proj_y) -- a person is shorter than a car
     if ok and on == true then
         local sx, sy = buffer.readf32(proj_x, 0), buffer.readf32(proj_y, 0)
         if sx >= 0 and sx <= 1 and sy >= 0 and sy <= 1 then
@@ -3977,7 +3998,7 @@ local function update_stop(me: string, dt: number)
             V.use_of_force(me, if s.armed == nil then s.stage
                 elseif s.armed.unarmed then "foot_chase" else "armed_fight", s.record)
         else
-            add_xp(-25, "the suspect did not survive")
+            add_xp(C.XP.suspect_died, "the suspect did not survive")
         end
         clear_stop(false)
         return
@@ -4065,7 +4086,7 @@ local function update_stop(me: string, dt: number)
         if disabled or (s.boxed_timer > 3 and V.type_boxed_ok(s)) or V.type_scared(s, d) or not still_driving then
             pursuits_won += 1
             vise.storage.set("pursuits_won", pursuits_won)
-            add_xp(50, "pursuit ended")
+            add_xp(C.XP.pursuit, "pursuit ended")
             V.note("pursuit")
             s.stage = "halting"
             s.timer = 0
@@ -4380,6 +4401,13 @@ require("leonida_patrol_voice")({ C = C, V = V, log = log, hint = hint, player_p
 
 
 local function update_dispatch(dt: number)
+    if V.respond ~= nil and V.respond.kind.officerdown then
+        offer, V.offer_place = nil, nil -- the emergency goes first: a waiting offer is dropped
+        return
+    end
+    if V.od ~= nil then
+        return -- officer down: dispatch waits, an open offer keeps its time
+    end
     if offer ~= nil then
         offer_timer -= dt
         if offer_timer <= 0 then
@@ -4441,6 +4469,11 @@ C.STAGE_NEXT = {
 require("leonida_patrol_armed")({ C = C, V = V, log = log, hint = hint, call = call, valid = valid, is_dead = is_dead,
     dist_between = dist_between, vehicle_of = vehicle_of, rand = rand, pick = pick, add_xp = add_xp, clear_stop = clear_stop })
 
+-- Officer in distress (11-99), a random event on duty: lib/leonida_patrol_officerdown.luau
+require("leonida_patrol_officerdown")({ C = C, V = V, log = log, hint = hint, call = call, valid = valid, is_dead = is_dead,
+    pos = pos, dist_between = dist_between, rand = rand, add_xp = add_xp,
+    nearby_vehicles = nearby_vehicles, vehicle_of = vehicle_of, pick = pick,
+    stop = function() return stop end, on_duty = function() return on_duty end })
 -- Driver types (how they flee and give up): lib/leonida_patrol_types.luau
 require("leonida_patrol_types")({ C = C, V = V, log = log, hint = hint, call = call, valid = valid, vehicle_of = vehicle_of,
     dist_between = dist_between, pos = pos, rand = rand, clock = function() return clock_s end })
@@ -4453,7 +4486,8 @@ require("leonida_patrol_command")({ C = C, V = V, GameUI = GameUI, log = log, hi
 -- Bridge to our own native plugin (give weapons): lib/leonida_patrol_native.luau
 -- 2026-12-19: teleport can run in the Rust plugin
 require("leonida_patrol_teleport")({ C = C, V = V, log = log, hint = hint, call = call, valid = valid, pos = pos, vehicle_of = vehicle_of,
-    get_stations = function(): { Station } return stations end, station_name = station_name })
+    get_stations = function(): { Station } return stations end, station_name = station_name,
+    on_duty = function() return on_duty end })
 require("leonida_patrol_modscan")({ C = C, V = V, log = log, hint = hint, pos = pos, handle_buf = handle_buf, call = call, valid = valid, dist_between = dist_between,
     vehicle_of = vehicle_of, nearby_vehicles = nearby_vehicles })
 require("leonida_patrol_native")({ C = C, V = V, log = log, hint = hint, call = call, valid = valid, pos = pos, dist_between = dist_between,
@@ -4487,6 +4521,8 @@ require("leonida_patrol_radar")({ C = C, V = V, log = log, hint = hint, call = c
     nearby_vehicles = nearby_vehicles, is_cop_quiet = is_cop_quiet, add_xp = add_xp, free = free_vehicle_and_driver,
     on_duty = function() return on_duty end, stop = function() return stop end,
     search = function() return search end, offer = function() return offer end })
+-- released or own values over all of the above
+require("leonida_patrol_settings")({ C = C, V = V, log = log })
 
 local function update_hud(me: string)
     -- the dispatch message goes as soon as the call is taken or gone
@@ -4630,19 +4666,10 @@ function V.run_test(me: string)
         end
         return
     end
-    if kind.on_foot then
-        if not V.find_foot_suspect(me, kind) then
-            V.force_mood = nil
-            hint("TEST", "Nobody on foot 8-90 m from you.", 4)
-        end
-        return
-    end
-    if not start_search(me, "callout", kind) then
+    if not V.hunt(me, kind, nil) then -- as a real call: own suspect, a highway car, else the old search
         V.force_mood = nil
-        hint("TEST", "Dispatch cannot search right now.", 4)
-        return
+        hint("TEST", "Nothing to take for this call here.", 4)
     end
-    hint("TEST", t.label .. ": dispatch is looking for a driver near you.", 4)
 end
 
 -- ---------------------------------------------------------------------------
@@ -4709,7 +4736,7 @@ function V.save_work()
             at_wheel = pt.at_wheel }
     end
     local r = V.respond
-    if r ~= nil then
+    if r ~= nil and not r.kind.officerdown then -- not a dispatch kind: not restored after a reload
         data.respond = { kind = r.kind.id, place = r.place, timer = r.timer }
     end
     if next(data) == nil then
@@ -4894,6 +4921,7 @@ V.tick_body = function(dt: number)
     if key_end() or pad_chord("DPAD_LEFT") then want_end = true end
     if key_transport() or pad_chord_rb("DPAD_RIGHT") then want_transport = true end
     if V.key_backup() and on_duty then V.want_backup = true end
+    if on_duty and V.bind_hit("gate") then V.gate_toggle = true end -- Hamlet PD gate remote
     -- command button: X on the pad (only while a gun is pointed at somebody), Alt+G on the keyboard
     if on_duty and V.show == nil and (key_command() or (V.threat ~= nil and not vise.input.pad_is_down("LB")
             and not vise.input.pad_is_down("RB") and vise.input.pad_just_pressed("X"))) then
@@ -5126,7 +5154,7 @@ V.tick_body = function(dt: number)
             end
         end
     end
-    -- Q = lights (on/off), Shift+Q = next light pattern, Alt tap = siren sound.
+    -- Q = lights (on/off), Shift+Q = next light pattern, Alt tap = siren sound (only with the lights on).
     -- Light bar: _SET_EMERGENCY_VEHICLE_SIREN_STATE(veh, 0..5, 0, 0) (0 = off, 1..5 = patterns; confirmed in game
     -- 2026-12-14; SET_VEHICLE_SIREN only flipped a flag with no visible light). Sound: SET_VEHICLE_HAS_MUTED_SIRENS.
     if V.want_siren then
@@ -5147,10 +5175,15 @@ V.tick_body = function(dt: number)
                 V.mute_veh, V.mute_timer = car, 1.0
                 hint("PATROL", "Siren off.", 2)
             else
-                V.siren_job = { car = car, t = 0.0, i = 1, steps = {
-                    { 0.0, "state0" }, { 0.3, "flag_off_if_on" }, { 0.6, "flag_on" }, { 0.9, "pattern" }, { 1.5, "read" },
-                    { 1.55, "done_on" } } }
-                V.engine_start(car)
+                -- Alt never switches the light bar (user, 2026-12-19): the siren only starts while the lights are on
+                local ok_l, lit = call("VEHICLE::IS_VEHICLE_SIREN_ON", "h->b", car)
+                if V.lights_veh ~= car and not (ok_l and lit == true) then
+                    hint("PATROL", "Lights first, then the siren.", 2)
+                else
+                    V.siren_job = { car = car, t = 0.0, i = 1, steps = {
+                        { 0.0, "flag_on" }, { 0.3, "pattern" }, { 0.9, "read" }, { 0.95, "done_on" } } }
+                    V.engine_start(car)
+                end
             end
         end
     end
@@ -5164,13 +5197,6 @@ V.tick_body = function(dt: number)
             local st = V.bar
             if not valid(car) then
                 V.siren_job = nil
-            elseif act == "state0" then
-                pcall(vise.native.call, "VEHICLE::_SET_EMERGENCY_VEHICLE_SIREN_STATE", "h,i32,i32,i32->", car, 0, 0, 0)
-            elseif act == "flag_off_if_on" then
-                local _, on = call("VEHICLE::IS_VEHICLE_SIREN_ON", "h->b", car)
-                log("siren job: flag reads " .. tostring(on) .. " before the clean-up")
-                -- not only when the flag reads true: it reads false after state0 while the siren still sounds
-                call("VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS", "h,b->", car, false)
             elseif act == "flag_on" then
                 call("VEHICLE::SET_VEHICLE_HAS_MUTED_SIRENS", "h,b->", car, false)
                 call("VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS", "h,b->", car, true) -- siren on (1B9107B9A2DDFF65, VISE name is wrong); SET_VEHICLE_SIREN gave no sound
@@ -5180,7 +5206,7 @@ V.tick_body = function(dt: number)
                 st.pattern, st.sound = pat, true
                 V.lights_veh, V.mute_veh, V.siren_sound = car, nil, true
                 V.lights_left, V.lights_tries = false, 0
-                hint("PATROL", "Lights and siren on.", 2)
+                hint("PATROL", "Siren on.", 2)
             elseif act == "read" then
                 local _, rl = call("VEHICLE::IS_VEHICLE_SIREN_ON", "h->b", car)
                 local _, ra = call("VEHICLE::IS_VEHICLE_SIREN_AUDIO_ON", "h->b", car)
@@ -5414,6 +5440,7 @@ V.tick_body = function(dt: number)
         V.update_native(me, step)
         V.update_radar(me, step)
         V.update_events(me, step)
+        V.update_officerdown(me, step) -- lib/leonida_patrol_officerdown.luau
         V.shop_me, V.shop_dt = me, step -- done by the shop's own handler below
         MT.lap("modules")
         V.update_chatter(step)
@@ -5749,3 +5776,5 @@ end)
 -- reload: smaller modify HUD, sky behind the weapon
 -- reload: reused weapon objects are made visible again
 -- reload: sky background taken out again
+-- alt = siren only 2026-12-19
+-- reload: COP group gate test removed

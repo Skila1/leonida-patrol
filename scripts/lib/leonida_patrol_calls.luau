@@ -139,6 +139,16 @@ return {
         warrant = 0.05, contraband = 0.05,
     },
 
+    {
+        id = "wrongway", title = "Wrong-way driver", weight = 1.1, night = 2,
+        brief = "A car is driving the wrong way on a one-way road near you.",
+        more = { "Wrong-way driver reported near you.", "A driver is heading against traffic in your area." },
+        moods = { flee_early = 0.15, flee_late = 0.1, stall = 0.2 },
+        warrant = 0.08, contraband = 0.15, violation = true,
+        twists = { { chance = 0.3, text = "Caller: the driver looked confused and maybe drunk.", record = { bac = 0.12, dui = true } } },
+    },
+
+
     -- on foot ------------------------------------------------------------------
     {
         id = "shoplift", title = "Shoplifting", weight = 2, on_foot = true, day = 1.5, night = 0.6,

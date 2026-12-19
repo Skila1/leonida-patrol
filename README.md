@@ -11,8 +11,8 @@ ticket, arrest or let them go. Get it wrong and it costs you.
 | :--- | :--- |
 | **Game** | GTA VI 1.0.2.1, PC |
 | **Needs** | [VISE](https://github.com/letilav0/VISE) 0.8.0 or newer The launcher adds it if it is missing |
-| **Version** | 1.1.6, see the [changelog](CHANGELOG.md) |
-| **State** | 1.1.6. Some parts are still untested, see [Not played through yet](#not-played-through-yet) |
+| **Version** | 1.1.7, see the [changelog](CHANGELOG.md) |
+| **State** | 1.1.7. Some parts are still untested, see [Not played through yet](#not-played-through-yet) |
 | **License** | Code GPL-3.0, officer voice CC BY-NC-SA 4.0 ([details](#credits)) |
 | **Fluxer**  | https://fluxer.gg/EOMffVjq |
 | **Discord** | https://discord.com/invite/xcCzTQHZQw
@@ -79,7 +79,7 @@ scripts\
 Start the game and look for `leonida_patrol: loaded` in `vise.log`.
 </details>
 
-**Your first station.** Key Lento Police Department is already built in. For more,
+**Your first station.** Five are built in, each with a patrol car shop next to it: Key Lento Police Department, Coast Guard Southwind, Watson Bay Police Department, Mariana County Sheriff's Office and Hamlet Police Department. For more,
 drive to a police station or sheriff's office, open **F4** → **Extensions &
 Custom Menus** → **Leonida Patrol: Places** and pick **Add police station here** or
 **Add sheriff's department here**. Up to 32 stations are kept.
@@ -98,7 +98,7 @@ Do this once, in this order:
    car shop next to the station (locker room → **Patrol car
    shop**). **LB / RB** switch the model, **A** buys it and opens its equipment:
    light bar, livery, push bar, cage and paint. **X** takes the car, **B** leaves.
-   The first model costs $300; better models cost more and need a higher rank.
+   The first model in the list is the Stanier ($500); better models cost more and need a higher rank.
    To change the car you drive, park it near the shop and open the shop again.
 4. **Bring the car to you.** Lost it or parked far away? Locker room →
    **Bring my car**. **Repair patrol car** costs $100.
@@ -130,6 +130,7 @@ Keyboard keys shown are the defaults; change them in the launcher (Controls page
 | RB + D-pad Up | Q | Light bar on / off; Shift+Q (tap) = next light pattern |
 | X (while aiming a gun at someone) | Alt+G | Shout a command: hands up, step out, don't move |
 | RB + D-pad Left, then F4 menu | Alt+H | Show or hide the HUD |
+| (keyboard only) | Alt+O | Open or close the Hamlet PD gate (on duty, near it) |
 
 The HUD always shows the next step and the button for it, so you don't have to
 learn this table.
