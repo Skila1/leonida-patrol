@@ -123,11 +123,14 @@ end
 -- in game it did not see them: every pick came back as row 1, so "Arrest" ran "Ask for license and ID" (vise.log
 -- 2026-12-19, 15 picks in one stop, all row 1). The mod now keeps the row itself: it reads the d-pad, the arrow
 -- keys and the left stick (vise.input, with key repeat), and puts the game's highlight on that row on every tick
--- (HUD::_SET_ENTITY_LIST_MENU_HIGHLIGHT, the native VISE's list module uses). A press the game saw but the mod did
--- not is undone on the next tick, so the row on screen is the row that runs. The pick itself still comes from VISE.
+-- (HUD::_SET_ENTITY_LIST_MENU_HIGHLIGHT, the native VISE's list module uses) once the buttons are quiet. Not while a
+-- direction is pressed: the game moves its highlight on that press too, and a set on the same tick moved it two rows
+-- (in game 2026-12-19). A press the game saw but the mod did not is undone that way, so the row on screen is the row
+-- that runs. The pick itself still comes from VISE.
 do
     local plain_menu, plain_close, plain_is_open = GameUI.menu, GameUI.close_menu, GameUI.is_menu_open
     C.LIST_REPEAT_FIRST, C.LIST_REPEAT_NEXT = 0.4, 0.13 -- held direction: first repeat, then every
+    C.LIST_QUIET_S = 0.2 -- no direction held this long: the game's highlight is put on our row (every tick)
     V.sync_list = nil :: any -- the open list: n rows, our row, enabled per row, held / next repeat per direction
 
     local function held(dir: string): boolean
@@ -154,9 +157,11 @@ do
             V.sync_list = nil
             return
         end
+        local any = false
         for _, dir in { "up", "down" } do
             local t = l.held[dir]
             if held(dir) then
+                any = true
                 local step = false
                 if t == nil then
                     l.held[dir], step = 0, true
@@ -175,7 +180,10 @@ do
                 l.held[dir] = nil
             end
         end
-        pcall(vise.native.call, "HUD::_SET_ENTITY_LIST_MENU_HIGHLIGHT", "i32->", l.row - 1)
+        l.quiet = if any then 0 else (l.quiet or 0) + dt
+        if not any and l.quiet >= C.LIST_QUIET_S then
+            pcall(vise.native.call, "HUD::_SET_ENTITY_LIST_MENU_HIGHLIGHT", "i32->", l.row - 1)
+        end
     end
 
     GameUI.menu = function(rows: any, opts: any): (boolean, string?)
