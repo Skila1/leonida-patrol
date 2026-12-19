@@ -7,6 +7,22 @@ yet: if something misbehaves, please open an issue with your `vise.log`.
 
 ## Unreleased
 
+### Added
+- **Search consent and probable cause:** "Search the vehicle" first asks the driver. Guilty drivers often refuse. Without consent you need probable cause (a failed test, something found on the driver, a warrant, a stolen car, an admission, or an arrest). Searching anyway costs XP and reputation, and what you find does not hold in court. Switch: Settings, "Search needs consent or probable cause".
+- **Field sobriety test** (car stops and stops on foot): walk and turn, one-leg stand and the eyes, scored in clues. A failed test is probable cause and backs a DUI charge in court. Switch: Settings, "Field sobriety test".
+- **Inspect the vehicle:** a walk around the car finds broken lights, dark tint, bald tires and the like, cited as one "Equipment violation". Switch: Settings, "Inspect the vehicle".
+- **Resisting arrest:** a guilty person who did not raise their hands may pull free at the cuffs and run. Catch them and arrest them again. Pointing your gun first makes them comply. Switch: Settings, "Suspects may resist arrest". *(experimental)*
+- **Shift goals:** three small goals per shift (tickets, a lawful arrest, a warning, a pursuit, a solid case, clean stops), each worth a bonus. Switch: Settings, "Shift goals".
+- **Arrest:** the person raises their hands while they wait for you to step up with the cuffs. *(experimental)*
+
+### Changed
+- **Stop menus open in the mod's own list** (the UI kit) instead of the game's list menu. The breath, drug and field sobriety tests share one "Tests" row in the traffic stop menu.
+- **Arrest** no longer reopens the stop menu at once: step up to the person for the cuffs, then talk again (Alt+R / D-pad Left).
+- **Patrol car shop:** with no patrol car and too little duty pay, the entry car is free.
+
+### Fixed
+- **Stop menu ran the wrong option** ("Arrest" ran "Ask for license and ID"): the game's list menu moved its highlight on quick d-pad taps that the mod did not see, so A picked another row than the one shown.
+
 ## 1.1.6 – 2026-12-19
 
 ### Changed
