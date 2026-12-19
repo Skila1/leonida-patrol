@@ -1815,6 +1815,12 @@ local function clear_stop(release: boolean)
     end
     if release and s.foot then
         V.release_foot(s)
+    elseif release and s.impounded then
+        -- the car waits for the tow truck: the driver walks away
+        if valid(s.driver) and not is_dead(s.driver) then
+            V.keep_driver(s.driver, false)
+            call("ENTITY::SET_ENTITY_AS_NO_LONGER_NEEDED", "buf->", handle_buf(s.driver))
+        end
     elseif release then
         release_vehicle(s.vehicle)
         if s.driver_out and valid(s.driver) and valid(s.vehicle) and not is_dead(s.driver) then
@@ -2112,7 +2118,10 @@ local function open_talk_menu()
         { "Search the vehicle", function()
             V.result(V.search_car(s))
         end },
-        { "Order out of the vehicle", function()
+        -- once the driver is out, impounding takes this row (a list menu has at most 12 rows)
+        if V.x_impound and s.driver_out then { "Impound the vehicle", function()
+            V.impound(s)
+        end, not s.impounded } else { "Order out of the vehicle", function()
             if V.type_stays_in(s) then
                 hint("TRAFFIC STOP", r.name .. " refuses to get out. Damage the car or cuff them.", 5)
             else
@@ -2136,6 +2145,13 @@ local function open_talk_menu()
             finish_with_release(s)
         end },
     }
+    if V.x_impound and not s.driver_out then
+        -- driver still in the car (e.g. refused to get out): its own row before "Issue a citation", which says to get
+        -- them out first (lib/leonida_patrol_impound.luau). Once they are out it takes the "Order out" row.
+        table.insert(actions, 8, { "Impound the vehicle", function()
+            V.impound(s)
+        end })
+    end
     if V.x_inspect then
         table.insert(actions, 6, { "Inspect the vehicle", function()
             V.inspect_car(r)
@@ -4635,6 +4651,11 @@ require("leonida_patrol_command")({ C = C, V = V, GameUI = GameUI, log = log, hi
 require("leonida_patrol_extras")({ C = C, V = V, log = log, hint = hint, rand = rand, add_xp = add_xp,
     vehicle_of = vehicle_of })
 
+-- Impounding vehicles (stop menu, parked cars): lib/leonida_patrol_impound.luau
+require("leonida_patrol_impound")({ C = C, V = V, log = log, hint = hint, rand = rand, add_xp = add_xp, call = call,
+    driver_of = driver_of, dist_between = dist_between, nearby_vehicles = nearby_vehicles, vehicle_of = vehicle_of,
+    valid = valid, GameUI = GameUI, stop = function() return stop end })
+
 -- Bridge to our own native plugin (give weapons): lib/leonida_patrol_native.luau
 -- 2026-12-19: teleport can run in the Rust plugin
 require("leonida_patrol_teleport")({ C = C, V = V, log = log, hint = hint, call = call, valid = valid, pos = pos, vehicle_of = vehicle_of,
@@ -5593,6 +5614,7 @@ V.tick_body = function(dt: number)
         MT.lap("input_actions")
         V.update_respond(me, step)
         V.update_locker(me, step)
+        V.update_impound(me, step) -- IMPOUND prompt next to a car (lib/leonida_patrol_impound.luau)
         V.update_backup(me, step)
         V.update_scene(me, step)
         V.update_yield(me, step)

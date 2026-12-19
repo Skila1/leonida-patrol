@@ -142,7 +142,7 @@ return function(M: any)
 
     -- the case goes with the prisoner; decided at booking
     function V.make_case(r: any): any
-        return { name = r.name, charges = charges_of(r) }
+        return { name = r.name, charges = charges_of(r), impound = r.impounded } -- lib/leonida_patrol_impound.luau
     end
 
     local function court(case: any)
@@ -180,6 +180,9 @@ return function(M: any)
             hint("COURT", string.format("%s charged with %s. Every charge is backed by evidence.",
                 case.name, string.lower(table.concat(filed, ", "))), 8)
             V.change_rep(C.REP.case_solid, "solid case")
+        end
+        if case.impound ~= nil then
+            hint("COURT", string.format("%s's car was impounded (%s).", case.name, case.impound), 6)
         end
         log(string.format("court: %s filed %d, dropped %d", case.name, #filed, #dropped))
     end
