@@ -118,77 +118,114 @@ do
     end
 end
 
--- The game's list menu (GameUI.menu) cannot be read back: VISE follows the d-pad presses on its own tick
--- (about 15 Hz here) while the game moves the highlight every frame. A quick tap between two ticks moved the
--- highlight on screen but not in VISE, so A ran another row than the one shown: "Arrest" ran "Ask for ID"
--- (vise.log 2026-12-19). Every list menu of the mod now opens in the UI kit, which draws its own highlight,
--- so the row you see is the row you get. The plain list stays the fallback (no kit, kit not ready yet).
+-- The game's list menu (GameUI.menu, the menu over the person) cannot be read back: no native returns the highlighted
+-- row. VISE follows the presses itself through the game's menu controls on the script tick (about 15 Hz here), and
+-- in game it did not see them: every pick came back as row 1, so "Arrest" ran "Ask for license and ID" (vise.log
+-- 2026-12-19, 15 picks in one stop, all row 1). The mod now keeps the row itself: it reads the d-pad, the arrow
+-- keys and the left stick (vise.input, with key repeat), and puts the game's highlight on that row on every tick
+-- (HUD::_SET_ENTITY_LIST_MENU_HIGHLIGHT, the native VISE's list module uses). A press the game saw but the mod did
+-- not is undone on the next tick, so the row on screen is the row that runs. The pick itself still comes from VISE.
 do
     local plain_menu, plain_close, plain_is_open = GameUI.menu, GameUI.close_menu, GameUI.is_menu_open
-    V.kit_list = nil :: any -- the open kit list, or nil
+    C.LIST_REPEAT_FIRST, C.LIST_REPEAT_NEXT = 0.4, 0.13 -- held direction: first repeat, then every
+    V.sync_list = nil :: any -- the open list: n rows, our row, enabled per row, held / next repeat per direction
 
-    local function close_kit_list()
-        local page = V.kit_list
-        V.kit_list = nil -- before close_all: its on_close then knows it was not B
-        if page ~= nil and V.UI ~= nil then
-            pcall(V.UI.close_all)
+    local function held(dir: string): boolean
+        local inp = vise.input
+        local function q(f: any, ...: any): boolean
+            local ok, v = pcall(f, ...)
+            return ok and v == true
         end
+        if q(inp.pad_is_down, if dir == "up" then "DPAD_UP" else "DPAD_DOWN")
+            or q(inp.is_down, if dir == "up" then "UP" else "DOWN") then
+            return true
+        end
+        local ok, ly = pcall(inp.pad_axis, "LY")
+        return ok and type(ly) == "number" and (if dir == "up" then ly > 0.6 else ly < -0.6)
+    end
+
+    -- every tick, right after GameUI.update: follow the presses, put the game's highlight on our row
+    function V.sync_list_tick(dt: number)
+        local l = V.sync_list
+        if l == nil then
+            return
+        end
+        if not plain_is_open() then
+            V.sync_list = nil
+            return
+        end
+        for _, dir in { "up", "down" } do
+            local t = l.held[dir]
+            if held(dir) then
+                local step = false
+                if t == nil then
+                    l.held[dir], step = 0, true
+                else
+                    t += dt
+                    l.held[dir] = t
+                    if t >= l.next[dir] then
+                        step = true
+                    end
+                end
+                if step then
+                    l.row = (l.row - 1 + (if dir == "up" then -1 else 1)) % l.n + 1 -- the game wraps too
+                    l.next[dir] = (l.held[dir] or 0) + (if t == nil then C.LIST_REPEAT_FIRST else C.LIST_REPEAT_NEXT)
+                end
+            else
+                l.held[dir] = nil
+            end
+        end
+        pcall(vise.native.call, "HUD::_SET_ENTITY_LIST_MENU_HIGHLIGHT", "i32->", l.row - 1)
     end
 
     GameUI.menu = function(rows: any, opts: any): (boolean, string?)
-        local UI = V.UI
-        if UI == nil or not V.ui_ready or type(rows) ~= "table" or type(opts) ~= "table"
-            or type(opts.on_select) ~= "function" then
+        if type(rows) ~= "table" or type(opts) ~= "table" or type(opts.on_select) ~= "function" then
             return plain_menu(rows, opts)
         end
-        local ok, err = pcall(function()
-            local page: any = nil
-            local krows = {}
-            for i, row in rows do
-                local text = if type(row) == "table" then row.text else row
-                if type(text) ~= "string" then
-                    error("row " .. i .. " is not text")
-                end
-                local enabled = not (type(row) == "table" and row.enabled == false)
-                table.insert(krows, UI.action(text, function()
-                    if V.kit_list ~= page then
-                        return
-                    end
-                    close_kit_list()
-                    opts.on_select(i, text)
-                end, { disabled = not enabled, id = i }))
+        local l: any = { n = #rows, row = 1, enabled = {}, held = {}, next = {} }
+        for i, row in rows do
+            l.enabled[i] = not (type(row) == "table" and row.enabled == false)
+        end
+        local wrapped = table.clone(opts)
+        wrapped.on_select = function(vise_row: number, label: any)
+            V.sync_list = nil
+            local i = l.row
+            if i ~= vise_row then
+                vise.log(string.format("leonida_patrol: list menu: A on row %d (VISE thought %d)", i, vise_row))
             end
-            page = UI.menu(opts.title or "Leonida Patrol", krows, {
-                on_close = function()
-                    if V.kit_list == page then -- B
-                        V.kit_list = nil
-                        if opts.on_cancel ~= nil then
-                            opts.on_cancel()
-                        end
-                    end
-                end,
-            })
-            V.kit_list = page
-            page:open()
-        end)
-        if not ok then
-            V.kit_list = nil
-            vise.log("leonida_patrol: kit list failed, plain list instead: " .. tostring(err))
-            return plain_menu(rows, opts)
+            if not l.enabled[i] then
+                -- a greyed row does nothing: the same list opens again on that row
+                if GameUI.menu(rows, opts) and V.sync_list ~= nil then
+                    V.sync_list.row = i
+                elseif opts.on_cancel ~= nil then
+                    opts.on_cancel()
+                end
+                return
+            end
+            local r = rows[i]
+            opts.on_select(i, if type(r) == "table" then r.text else r)
         end
-        return true, nil
+        wrapped.on_cancel = function()
+            V.sync_list = nil
+            if opts.on_cancel ~= nil then
+                opts.on_cancel()
+            end
+        end
+        local ok, err = plain_menu(rows, wrapped)
+        if ok then
+            for _, dir in { "up", "down" } do
+                if held(dir) then
+                    l.held[dir], l.next[dir] = 0, math.huge -- held as it opens: wait for a release
+                end
+            end
+            V.sync_list = l
+        end
+        return ok, err
     end
 
     GameUI.close_menu = function()
-        close_kit_list()
+        V.sync_list = nil
         plain_close()
-    end
-
-    GameUI.is_menu_open = function(): boolean
-        if V.kit_list ~= nil and V.UI ~= nil and not V.UI.is_open(V.kit_list) then
-            V.kit_list = nil -- closed by someone else (another script's menu took the focus)
-        end
-        return V.kit_list ~= nil or plain_is_open()
     end
 end
 
@@ -5040,7 +5077,7 @@ V.tick_body = function(dt: number)
     if pad_chord_rb("DPAD_UP") then V.want_lights = true end
     -- Alt tap = siren (see V.siren_job below: flag toggle + light pattern in sequence, to start the game's siren audio)
     if (C.ALT_SIREN and siren_tap and (V.tick_me ~= nil and vehicle_of(V.tick_me) ~= nil)) or pad_chord_rb("DPAD_DOWN") then V.want_siren = true end
-    if V.panel ~= nil or V.bk ~= nil or V.kit_list ~= nil then -- a full panel, the backup menu or a kit list is open: its buttons are not ours
+    if V.panel ~= nil or V.bk ~= nil or V.sync_list ~= nil then -- a full panel, the backup menu or a list menu is open: its buttons are not ours
         want_accept, want_stop, want_end, want_transport = false, false, false, false
         V.want_backup, V.want_lights, V.want_siren, V.want_command, V.want_pattern = false, false, false, false, false
     elseif vise.input.pad_just_pressed("L3") then
@@ -5062,6 +5099,7 @@ V.tick_body = function(dt: number)
     end
     MT.lap("keys")
     GameUI.update()
+    V.sync_list_tick(step) -- the list menu's row (see GameUI.menu at the top)
     MT.lap("gameui")
 
     local me = player_ped()

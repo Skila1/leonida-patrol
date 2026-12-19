@@ -16,12 +16,12 @@ yet: if something misbehaves, please open an issue with your `vise.log`.
 - **Arrest:** the person raises their hands while they wait for you to step up with the cuffs. *(experimental)*
 
 ### Changed
-- **Stop menus open in the mod's own list** (the UI kit) instead of the game's list menu. The breath, drug and field sobriety tests share one "Tests" row in the traffic stop menu.
+- **Traffic stop menu:** the breath, drug and field sobriety tests share one "Tests" row.
 - **Arrest** no longer reopens the stop menu at once: step up to the person for the cuffs, then talk again (Alt+R / D-pad Left).
 - **Patrol car shop:** with no patrol car and too little duty pay, the entry car is free.
 
 ### Fixed
-- **Stop menu ran the wrong option** ("Arrest" ran "Ask for license and ID"): the game's list menu moved its highlight on quick d-pad taps that the mod did not see, so A picked another row than the one shown.
+- **Stop menu ran the wrong option** ("Arrest" ran "Ask for license and ID"): the game's list menu cannot tell which row is highlighted, and the presses VISE followed got lost. The mod now reads the d-pad, arrow keys and left stick itself and keeps the game's highlight on its row, so the row you see is the row that runs. Holding a direction scrolls. Applies to every list menu of the mod.
 
 ## 1.1.6 – 2026-12-19
 
