@@ -250,6 +250,9 @@ C.PURSUIT_SPEED = 27.0 -- metres per second a fleeing car tries to hold
 C.FLEE_SPEED = 40.0 -- speed the game itself hands to its flee mission
 C.STYLE_NORMAL = 786603 -- driving style: obey traffic
 C.STYLE_RUSHED = 1074528293 -- the old flee style (kept for a rollback): rushed, but it stops for the car ahead (flag 1)
+-- emergency runs (backup, prisoner transport, tow truck): the rushed style backup drives with in game. It drives
+-- around slow cars but has no wrong-way flag (512), unlike C.STYLE_FLEE, which sent the van into oncoming traffic.
+C.STYLE_EMERGENCY = C.STYLE_RUSHED
 -- Flee style, more aggressive (user wish 2026-12-11, untested): no stop for vehicles, swerves around cars,
 -- empty cars and objects, may take the opposite lane (512), shortest path (2048), shortcuts (262144), changes lanes
 -- around blockers (524288). Flag meanings are from community lists, not verified in this build.
@@ -4523,7 +4526,7 @@ end
 require("leonida_patrol_partner")({ C = C, V = V, GameUI = GameUI, pick = pick, log = log, call = call, valid = valid, handle_buf = handle_buf, pos = pos, dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, is_cop_quiet = is_cop_quiet, hint = hint, follow_blip = follow_blip, remove_blip = remove_blip, remove_prompt = remove_prompt, task_call = task_call, officer_spots = officer_spots, scan_officers = scan_officers, seat_free = seat_free, stop = function() return stop end })
 
 -- Backup unit and radio traffic: lib/leonida_patrol_backup.luau
--- 2026-12-17: backup tasks, two pursuit units, transport officer, lane at any standing car, backup siren ; 2026-12-19: group, yield and shop dressing run in the Rust plugin; showroom without the part scan; measurement off ; 2026-12-19: backup driving runs in the Rust plugin ; measurement on again, into vise.log, GameUI parts timed; no native prompt groups (frame drops); command line stays beside document cards; lights without a hidden driver (test); command group back bottom right; command group removed again (lag); command group back, never polled; voice through the Rust plugin, group kept after a press (modules reload only when this file changes)
+-- 2026-12-17: backup tasks, two pursuit units, transport officer, lane at any standing car, backup siren ; 2026-12-19: group, yield and shop dressing run in the Rust plugin; showroom without the part scan; measurement off ; 2026-12-19: backup driving runs in the Rust plugin ; measurement on again, into vise.log, GameUI parts timed; no native prompt groups (frame drops); command line stays beside document cards; lights without a hidden driver (test); command group back bottom right; command group removed again (lag); command group back, never polled; voice through the Rust plugin, group kept after a press; transport van with the emergency style (modules reload only when this file changes)
 require("leonida_patrol_backup")({ C = C, V = V, log = log, hint = hint, call = call, pos = pos, valid = valid,
     dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, handle_buf = handle_buf,
     follow_blip = follow_blip, remove_blip = remove_blip, driver_of = driver_of, rand = rand, pick = pick,

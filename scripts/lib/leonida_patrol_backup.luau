@@ -325,6 +325,7 @@ return function(M: any)
     -- the edge from stepping right with PATH::IS_POINT_ON_ROAD (pointer-free, as VISE's ped_companions example).
     -- Returns the target, the road direction and how far right of the car's line the target lies; that last one is
     -- nil when no edge was found (the caller then uses its fixed offset).
+    V.road_node = road_node
     V.edge_broken = false
     local function on_road(x: number, y: number, z: number): boolean?
         local ok, r = pcall(vise.native.call, "PATH::IS_POINT_ON_ROAD", "v3,i32->b", x, y, z, 0)
