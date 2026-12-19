@@ -552,10 +552,7 @@ return function(M: any)
                 if s.cuffed then
                     finish_with_arrest(s)
                 else
-                    V.cuff(s)
-                    V.menu_next = function()
-                        V.open_foot_menu(s)
-                    end
+                    V.cuff(s) -- no menu right away: the officer has to be free to step up for the cuffs
                 end
             end },
             { if s.ticketed then "Done, let them go" else "Let them go", function()
@@ -572,6 +569,7 @@ return function(M: any)
             table.insert(rows, a[1])
         end
         local ok, err = GameUI.menu(rows, {
+            title = "Stop on foot",
             on_select = function(index: number)
                 V.talk_open = false
                 if M.stop() ~= s then

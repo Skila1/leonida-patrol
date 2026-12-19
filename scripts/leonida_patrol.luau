@@ -118,6 +118,80 @@ do
     end
 end
 
+-- The game's list menu (GameUI.menu) cannot be read back: VISE follows the d-pad presses on its own tick
+-- (about 15 Hz here) while the game moves the highlight every frame. A quick tap between two ticks moved the
+-- highlight on screen but not in VISE, so A ran another row than the one shown: "Arrest" ran "Ask for ID"
+-- (vise.log 2026-12-19). Every list menu of the mod now opens in the UI kit, which draws its own highlight,
+-- so the row you see is the row you get. The plain list stays the fallback (no kit, kit not ready yet).
+do
+    local plain_menu, plain_close, plain_is_open = GameUI.menu, GameUI.close_menu, GameUI.is_menu_open
+    V.kit_list = nil :: any -- the open kit list, or nil
+
+    local function close_kit_list()
+        local page = V.kit_list
+        V.kit_list = nil -- before close_all: its on_close then knows it was not B
+        if page ~= nil and V.UI ~= nil then
+            pcall(V.UI.close_all)
+        end
+    end
+
+    GameUI.menu = function(rows: any, opts: any): (boolean, string?)
+        local UI = V.UI
+        if UI == nil or not V.ui_ready or type(rows) ~= "table" or type(opts) ~= "table"
+            or type(opts.on_select) ~= "function" then
+            return plain_menu(rows, opts)
+        end
+        local ok, err = pcall(function()
+            local page: any = nil
+            local krows = {}
+            for i, row in rows do
+                local text = if type(row) == "table" then row.text else row
+                if type(text) ~= "string" then
+                    error("row " .. i .. " is not text")
+                end
+                local enabled = not (type(row) == "table" and row.enabled == false)
+                table.insert(krows, UI.action(text, function()
+                    if V.kit_list ~= page then
+                        return
+                    end
+                    close_kit_list()
+                    opts.on_select(i, text)
+                end, { disabled = not enabled, id = i }))
+            end
+            page = UI.menu(opts.title or "Leonida Patrol", krows, {
+                on_close = function()
+                    if V.kit_list == page then -- B
+                        V.kit_list = nil
+                        if opts.on_cancel ~= nil then
+                            opts.on_cancel()
+                        end
+                    end
+                end,
+            })
+            V.kit_list = page
+            page:open()
+        end)
+        if not ok then
+            V.kit_list = nil
+            vise.log("leonida_patrol: kit list failed, plain list instead: " .. tostring(err))
+            return plain_menu(rows, opts)
+        end
+        return true, nil
+    end
+
+    GameUI.close_menu = function()
+        close_kit_list()
+        plain_close()
+    end
+
+    GameUI.is_menu_open = function(): boolean
+        if V.kit_list ~= nil and V.UI ~= nil and not V.UI.is_open(V.kit_list) then
+            V.kit_list = nil -- closed by someone else (another script's menu took the focus)
+        end
+        return V.kit_list ~= nil or plain_is_open()
+    end
+end
+
 -- ---------------------------------------------------------------------------
 -- Tuning
 -- ---------------------------------------------------------------------------
@@ -1813,7 +1887,7 @@ function V.cuff(s: Stop)
     end
     V.cuff_ped(s.driver, car)
     V.say({ "j_custody", "custody" })
-    hint("ARREST", s.record.name .. " is cuffed. Search the car, frisk and question them, then take them into custody.", 7)
+    hint("ARREST", "Step up to " .. s.record.name .. " to cuff them. Then talk again (" .. ctl("stop") .. ") to search, frisk, question or take them into custody.", 8)
 end
 
 local function finish_with_arrest(s: Stop)
@@ -1971,6 +2045,7 @@ local function open_talk_menu()
         table.insert(rows, "Call prisoner transport")
     end
     local ok, err = GameUI.menu(rows, {
+        title = "Traffic stop",
         on_select = function(index: number)
             V.talk_open = false
             local cur = stop
@@ -2017,8 +2092,7 @@ local function open_talk_menu()
                 if s.cuffed then
                     finish_with_arrest(s)
                 else
-                    V.cuff(s)
-                    V.menu_next = open_talk_menu
+                    V.cuff(s) -- no menu right away: the officer has to be free to step up for the cuffs
                 end
             elseif index == 11 then
                 finish_with_release(s)
@@ -4910,7 +4984,7 @@ V.tick_body = function(dt: number)
     if pad_chord_rb("DPAD_UP") then V.want_lights = true end
     -- Alt tap = siren (see V.siren_job below: flag toggle + light pattern in sequence, to start the game's siren audio)
     if (C.ALT_SIREN and siren_tap and (V.tick_me ~= nil and vehicle_of(V.tick_me) ~= nil)) or pad_chord_rb("DPAD_DOWN") then V.want_siren = true end
-    if V.panel ~= nil or V.bk ~= nil then -- a full panel or the backup menu is open: its buttons are not ours
+    if V.panel ~= nil or V.bk ~= nil or V.kit_list ~= nil then -- a full panel, the backup menu or a kit list is open: its buttons are not ours
         want_accept, want_stop, want_end, want_transport = false, false, false, false
         V.want_backup, V.want_lights, V.want_siren, V.want_command, V.want_pattern = false, false, false, false, false
     elseif vise.input.pad_just_pressed("L3") then
