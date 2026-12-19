@@ -131,6 +131,11 @@ do
     local plain_menu, plain_close, plain_is_open = GameUI.menu, GameUI.close_menu, GameUI.is_menu_open
     C.LIST_REPEAT_FIRST, C.LIST_REPEAT_NEXT = 0.4, 0.13 -- held direction: first repeat, then every
     C.LIST_QUIET_S = 0.2 -- no direction held this long: the game's highlight is put on our row (every tick)
+    -- The mouse: on a menu VISE puts the game's highlight on the row under the cursor and turns a left click into A,
+    -- and neither reaches the script, so the row of a click is unknown. It ran our row instead (in game 2026-12-19:
+    -- clicks on "Impound the vehicle" ran "Ask for license and ID" four times). A click is no pick: the list opens
+    -- again on our row with a hint. Within this long of the left button, without Enter, Space, E or pad A.
+    C.LIST_MOUSE_S = 0.4
     V.sync_list = nil :: any -- the open list: n rows, our row, enabled per row, held / next repeat per direction
 
     local function held(dir: string): boolean
@@ -157,6 +162,14 @@ do
             V.sync_list = nil
             return
         end
+        local function down(f: any, k: any): boolean
+            local ok, v = pcall(f, k)
+            return ok and v == true
+        end
+        local inp = vise.input
+        l.mouse = if down(inp.is_down, 1) then 0 else (l.mouse or math.huge) + dt
+        l.key = if down(inp.is_down, 13) or down(inp.is_down, 32) or down(inp.is_down, 69) or down(inp.pad_is_down, "A")
+            then 0 else (l.key or math.huge) + dt
         local any = false
         for _, dir in { "up", "down" } do
             local t = l.held[dir]
@@ -198,8 +211,23 @@ do
         wrapped.on_select = function(vise_row: number, label: any)
             V.sync_list = nil
             local i = l.row
-            if i ~= vise_row then
-                vise.log(string.format("leonida_patrol: list menu: A on row %d (VISE thought %d)", i, vise_row))
+            local ok_m, m = pcall(vise.input.is_down, 1)
+            local clicked = ((ok_m and m == true) or (l.mouse or math.huge) < C.LIST_MOUSE_S)
+                and not ((l.key or math.huge) < C.LIST_MOUSE_S)
+            local r0 = rows[i]
+            vise.log(string.format("leonida_patrol: list menu: pick on row %d (%s), VISE row %d%s", i,
+                tostring(if type(r0) == "table" then r0.text else r0), vise_row, if clicked then ", a mouse click" else ""))
+            if clicked then
+                -- the row under the cursor is unknown: nothing runs, the same list opens again on our row
+                if GameUI.menu(rows, opts) and V.sync_list ~= nil then
+                    V.sync_list.row = i
+                elseif opts.on_cancel ~= nil then
+                    opts.on_cancel()
+                end
+                if V.hint ~= nil then
+                    V.hint("MENU", "The mouse can't pick a row in this menu. Use the arrow keys and Enter.", 6)
+                end
+                return
             end
             if not l.enabled[i] then
                 -- a greyed row does nothing: the same list opens again on that row
@@ -534,6 +562,7 @@ local function hint(title: string, body: string, seconds: number?, prompt: any?)
     log(title .. ": " .. body)
     return t
 end
+V.hint = hint -- for code above this point (the list menu's mouse hint)
 
 -- ---------------------------------------------------------------------------
 -- Saved state
