@@ -4499,7 +4499,8 @@ end
 
 -- a van drives up and takes them (lib/leonida_patrol_scene.luau); they wait where they stand
 function V.send_transport(p: Prisoner)
-    if vehicle_of(p.ped) ~= nil then
+    -- out through the door (as the order-out), not warped out of the seat
+    if vehicle_of(p.ped) ~= nil and not V.ai("leave", "TASK::TASK_LEAVE_ANY_VEHICLE", "h,i32,i32->", p.ped, 0, 0) then
         call("PED::_WARP_PED_OUT_OF_VEHICLE", "h->", p.ped)
     end
     p.stage, p.timer = "transport", 0
@@ -4526,7 +4527,7 @@ end
 require("leonida_patrol_partner")({ C = C, V = V, GameUI = GameUI, pick = pick, log = log, call = call, valid = valid, handle_buf = handle_buf, pos = pos, dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, is_cop_quiet = is_cop_quiet, hint = hint, follow_blip = follow_blip, remove_blip = remove_blip, remove_prompt = remove_prompt, task_call = task_call, officer_spots = officer_spots, scan_officers = scan_officers, seat_free = seat_free, stop = function() return stop end })
 
 -- Backup unit and radio traffic: lib/leonida_patrol_backup.luau
--- 2026-12-17: backup tasks, two pursuit units, transport officer, lane at any standing car, backup siren ; 2026-12-19: group, yield and shop dressing run in the Rust plugin; showroom without the part scan; measurement off ; 2026-12-19: backup driving runs in the Rust plugin ; measurement on again, into vise.log, GameUI parts timed; no native prompt groups (frame drops); command line stays beside document cards; lights without a hidden driver (test); command group back bottom right; command group removed again (lag); command group back, never polled; voice through the Rust plugin, group kept after a press; transport van with the emergency style (modules reload only when this file changes)
+-- 2026-12-17: backup tasks, two pursuit units, transport officer, lane at any standing car, backup siren ; 2026-12-19: group, yield and shop dressing run in the Rust plugin; showroom without the part scan; measurement off ; 2026-12-19: backup driving runs in the Rust plugin ; measurement on again, into vise.log, GameUI parts timed; no native prompt groups (frame drops); command line stays beside document cards; lights without a hidden driver (test); command group back bottom right; command group removed again (lag); command group back, never polled; voice through the Rust plugin, group kept after a press; transport van with the emergency style and a calm pickup (modules reload only when this file changes)
 require("leonida_patrol_backup")({ C = C, V = V, log = log, hint = hint, call = call, pos = pos, valid = valid,
     dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, handle_buf = handle_buf,
     follow_blip = follow_blip, remove_blip = remove_blip, driver_of = driver_of, rand = rand, pick = pick,

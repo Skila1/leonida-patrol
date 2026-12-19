@@ -29,7 +29,8 @@ return function(M: any)
     C.SCENE_FINE = 350
     C.VAN_DELAY_S = 2
     C.VAN_MIN_M, C.VAN_WANT_M, C.VAN_MAX_M = 80, 110, 180 -- the transport starts this far away and drives up
-    C.VAN_BOARD_S = 15 -- a walk or boarding step that takes longer is forced
+    C.VAN_FORCE_S = 40 -- a walk or boarding step that takes longer is forced (seated directly)
+    C.VAN_WALK = 1.0 -- walking pace for the officer and the prisoner
     C.VAN_STUCK_S = 6 -- standing this long on the way: moved to a nearer road point
     C.VAN_SEAT = 1 -- rear seat
     C.VAN_SPEED_FAR, C.VAN_SPEED_NEAR = 22.0, 12.0 -- m/s, slower within 60 m
@@ -414,15 +415,18 @@ C.TOW_PARTS = { { 0x1C9DD6FE, 0x68A0F7A2 }, { 0x428C78D4, 0xC5B4142F }, { 0xE8EA
             end
             return
         end
-        -- officer gets out, walks to the prisoner, leads them to the car, both get in
+        -- a calm pickup (Toshan 2026-12-19: the officer flew out of the van, yanked the man in and left): the van
+        -- stands still, the officer gets out through the door, walks to the prisoner, waits a moment, walks back
+        -- with them following, the prisoner gets in the back, then the officer gets in. A step that hangs is
+        -- forced only after a long wait (C.VAN_FORCE_S).
         if u.phase == "work" and u.role == "van" then
             local p = sc.prisoner
             if not valid(p) or is_dead(p) then
                 fail_unit(sc, u, "no prisoner")
                 return
             end
-            local function walk(ped: string, to: string)
-                call("TASK::TASK_GO_TO_ENTITY", "h,h,i32,f32,f32->", ped, to, 20000, 1.2, 1.2)
+            local function walk(ped: string, to: string, near: number)
+                call("TASK::TASK_GO_TO_ENTITY", "h,h,i32,f32,f32->", ped, to, 20000, near, C.VAN_WALK)
             end
             u.task_t += dt
             local again = u.task_t >= 3
@@ -430,48 +434,72 @@ C.TOW_PARTS = { { 0x1C9DD6FE, 0x68A0F7A2 }, { 0x428C78D4, 0xC5B4142F }, { 0xE8EA
                 u.task_t = 0
             end
             if u.step == nil then
-                call("PED::_WARP_PED_OUT_OF_VEHICLE", "h->", u.ped)
+                if M.speed(u.car) > 0.5 and u.t < 4 then
+                    return -- still rolling
+                end
                 call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", p, false)
-                u.step, u.t, u.task_t = "fetch", 0, 99
+                -- through the door, as the order-out (TASK_LEAVE_ANY_VEHICLE, group "leave"); the warp only when it fails
+                if vehicle_of(u.ped) ~= nil and not V.ai("leave", "TASK::TASK_LEAVE_ANY_VEHICLE", "h,i32,i32->", u.ped, 0, 0) then
+                    call("PED::_WARP_PED_OUT_OF_VEHICLE", "h->", u.ped)
+                end
+                u.step, u.t, u.task_t = "exit", 0, 0
+            elseif u.step == "exit" then
+                if vehicle_of(u.ped) ~= nil and u.t > 8 then
+                    call("PED::_WARP_PED_OUT_OF_VEHICLE", "h->", u.ped)
+                    log("transport: officer did not get out in 8 s, moved out")
+                end
+                if vehicle_of(u.ped) == nil then
+                    u.step, u.t, u.task_t = "fetch", 0, 99
+                end
             elseif u.step == "fetch" then
                 if again then
-                    walk(u.ped, p)
+                    walk(u.ped, p, 1.2)
                 end
-                if dist_between(u.ped, p) < 2.5 or u.t > C.VAN_BOARD_S then
-                    u.step, u.t, u.task_t = "back", 0, 99
+                if dist_between(u.ped, p) < 2.0 or u.t > C.VAN_FORCE_S then
+                    log(string.format("transport: officer has the prisoner after %.0f s", u.t))
+                    u.step, u.t = "take", 0
                     hint("OFFICER", "I've got them from here.", 4)
-                    log("transport: officer has the prisoner")
+                end
+            elseif u.step == "take" then
+                if u.t >= 1.5 then -- a moment with the prisoner before they walk
+                    u.step, u.t, u.task_t = "back", 0, 99
                 end
             elseif u.step == "back" then
                 if again then
-                    walk(u.ped, u.car)
-                    walk(p, u.ped)
+                    walk(u.ped, u.car, 3.0)
+                    walk(p, u.ped, 1.5)
                 end
-                if dist_between(u.ped, u.car) < 4 or u.t > C.VAN_BOARD_S then
+                if (dist_between(u.ped, u.car) < 4.5 and dist_between(p, u.car) < 6) or u.t > C.VAN_FORCE_S then
                     call("TASK::TASK_ENTER_VEHICLE", "h,h,i32,i32,f32,i32->", p, u.car, 20000, C.VAN_SEAT, 1.0, 1)
-                    call("TASK::TASK_ENTER_VEHICLE", "h,h,i32,i32,f32,i32->", u.ped, u.car, 20000, -1, 1.0, 1)
                     u.step, u.t = "board", 0
                 end
             elseif u.step == "board" then
+                -- the prisoner first, the officer once they sit
                 local p_in, o_in = vehicle_of(p) == u.car, vehicle_of(u.ped) == u.car
-                if u.t >= C.VAN_BOARD_S and not u.forced then
+                if p_in and not u.o_sent then
+                    u.o_sent = true
+                    call("TASK::TASK_ENTER_VEHICLE", "h,h,i32,i32,f32,i32->", u.ped, u.car, 20000, -1, 1.0, 1)
+                end
+                if u.t >= C.VAN_FORCE_S and not u.forced then
                     u.forced = true
+                    log(string.format("transport: boarding hung for %.0f s (prisoner in %s, officer in %s), seated", u.t,
+                        tostring(p_in), tostring(o_in)))
                     if not p_in then
                         call("PED::SET_PED_INTO_VEHICLE", "h,h,i32->", p, u.car, C.VAN_SEAT)
                     end
                     if not o_in then
                         call("PED::SET_PED_INTO_VEHICLE", "h,h,i32->", u.ped, u.car, -1)
                     end
-                elseif u.t >= C.VAN_BOARD_S + 2 and not p_in and not u.front then
+                elseif u.t >= C.VAN_FORCE_S + 2 and not p_in and not u.front then
                     u.front = true
                     log("transport: no rear seat, prisoner put in front")
                     call("PED::SET_PED_INTO_VEHICLE", "h,h,i32->", p, u.car, 0)
-                elseif (p_in and o_in) or u.t >= C.VAN_BOARD_S + 4 then
+                elseif (p_in and o_in) or u.t >= C.VAN_FORCE_S + 4 then
                     if not p_in then
                         V.delete_entity(p)
                     end
                     sc.picked_up()
-                    log("transport: prisoner taken, car leaving")
+                    log(string.format("transport: prisoner taken after %.0f s boarding, car leaving", u.t))
                     end_unit(u, false)
                     u.phase = "done"
                     u.car, u.ped = nil, nil
