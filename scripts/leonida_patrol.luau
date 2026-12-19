@@ -262,8 +262,10 @@ C.STYLE_SUSPECT = 0x00100014
 C.PULL_ASIDE_RIGHT_M = 5.0 -- how far right of its lane a stopped car parks when the road edge is not found
 C.PULL_EDGE_STEP_M, C.PULL_EDGE_MAX_M = 0.5, 12.0 -- road edge search to the right (V.roadside)
 C.PULL_EDGE_GAP_M = 0.3 -- the car's middle this far inside the road edge: the right wheels are on the shoulder
-C.PULL_SPEED, C.PULL_STOP_M = 6.0, 1.0 -- drive to the spot slowly and only stop right at it
-C.PULL_TRIES = 2 -- more tries when it still stands in the lane
+C.PULL_SPEED, C.PULL_STOP_M = 6.0, 3.0 -- drive to the spot slowly; a tight stop range made the AI shunt back and forth
+C.PULL_TRIES = 0 -- no second manoeuvre: in game (2026-12-19) the retries drove into other cars
+C.PULL_AHEAD_CAR_M = 4.0 -- another car this close in front of the moving car: stop at once
+C.PULL_STALL_S = 1.5 -- no progress (ahead or right) for this long: blocked, the spot reached is kept
 C.PULL_WAIT_S = 10 -- one try may take this long
 C.PULL_AHEAD_MIN_M = 15.0 -- room for the patrol car behind it
 C.PULL_NEAR_M = 4.0 -- this close to the target counts as arrived
@@ -1636,6 +1638,46 @@ do -- sign check: a mistake here rejects the reload instead of steering into onc
     local ex, ey = V.pull_target(0, 0, 1, 0, 10, 4)
     assert(nx == 4 and ny == 10 and ex == 10 and ey == -4 and V.lateral(nx, ny, 0, 0, 0, 1) == 4
         and V.lateral(ex, ey, 0, 0, 1, 0) == 4, "pull aside: right side sign")
+end
+
+-- why a pulling-over car must stop where it is (nil: carry on). Backing up more than 1 m, no progress ahead or to
+-- the right for C.PULL_STALL_S while slow, or another car within C.PULL_AHEAD_CAR_M in front while it moves.
+function V.pull_blocked(s: any, p: any, px: number, py: number, v: number, dt: number): string?
+    local along = (px - p.x) * p.fx + (py - p.y) * p.fy
+    local lat = V.lateral(px, py, p.x, p.y, p.fx, p.fy)
+    if p.best_along == nil or along > p.best_along then
+        p.best_along = along
+    end
+    if along < p.best_along - 1.0 then
+        return string.format("it backed up %.1f m", p.best_along - along)
+    end
+    if p.gain_along == nil or along > p.gain_along + 0.5 or lat > p.gain_lat + 0.3 then
+        p.gain_along, p.gain_lat, p.still = along, lat, 0
+    else
+        p.still = (p.still or 0) + dt
+    end
+    if p.still > C.PULL_STALL_S and s.timer > 3 and v < 2.0 then
+        return string.format("no progress for %.1f s, %.1f m right", p.still, lat)
+    end
+    if v > 1.5 then
+        local ok, fx, fy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", s.vehicle)
+        if ok and type(fx) == "number" and type(fy) == "number" and V.tick_me ~= nil then
+            for _, other in nearby_vehicles(V.tick_me) do
+                if other ~= s.vehicle then
+                    local ox, oy = pos(other)
+                    if ox ~= nil then
+                        local dx, dy = (ox :: number) - px, (oy :: number) - py
+                        local ahead = dx * fx + dy * fy
+                        local side = math.abs(dx * fy - dy * fx)
+                        if ahead > 0 and ahead < C.PULL_AHEAD_CAR_M + 2.5 and side < 2.2 then -- 2.5: half a car length each
+                            return string.format("a car %.1f m in front", ahead)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nil
 end
 
 -- drive ahead to the right edge of the road (V.roadside) and stop there. A further call for the same stop
@@ -4267,7 +4309,16 @@ local function update_stop(me: string, dt: number)
         local px, py = pos(s.vehicle)
         -- metres still to go along the road; a car that keeps to its lane arrives too
         local left = if p ~= nil and px ~= nil then (p.tx - (px :: number)) * p.fx + (p.ty - (py :: number)) * p.fy else 0
-        if s.ai_ok and s.timer < C.PULL_WAIT_S then
+        -- one calm manoeuvre: it backs up, stalls against something, or has a car right in front: stop where it is
+        if s.ai_ok and not s.held and p ~= nil and px ~= nil then
+            local why = V.pull_blocked(s, p, px :: number, py :: number, v, dt)
+            if why ~= nil then
+                log("pull aside: stopped early, " .. why)
+                hold_vehicle(s.vehicle)
+                s.held, p.skip = true, true
+            end
+        end
+        if s.ai_ok and s.timer < C.PULL_WAIT_S and not s.held then
             -- done once it stands at the target, out of the lane; standing early (red light, queue) waits
             local lat = if p ~= nil and px ~= nil then V.lateral(px :: number, py :: number, p.x, p.y, p.fx, p.fy) else 0
             parked = s.timer > 2.5 and v < 1.0 and left <= C.PULL_NEAR_M
