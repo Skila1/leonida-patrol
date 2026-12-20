@@ -11,6 +11,7 @@ Small hotfix. Lua only: no new plugin.
 
 ### Added
 - **Uncuff:** take the handcuffs off again; the stop stays open.
+- **Citations after an arrest:** you can write tickets while the person is cuffed.
 
 ## 1.1.11 – 2026-12-20
 

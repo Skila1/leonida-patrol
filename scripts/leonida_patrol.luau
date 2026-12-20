@@ -1348,7 +1348,8 @@ local function open_talk_menu()
         "Breathalyzer test",
         "Drug test",
         { text = "Frisk the driver", enabled = s.driver_out },
-        { text = "Order out of the vehicle", enabled = not s.driver_out },
+        -- the menu takes 12 rows at most: a cuffed person is out already
+        if s.cuffed then "Uncuff" else { text = "Order out of the vehicle", enabled = not s.driver_out },
         { text = V.follow_label(s), enabled = s.driver_out },
         "Issue a citation",
         if s.cuffed then "Take into custody" else "Arrest",
@@ -1356,7 +1357,6 @@ local function open_talk_menu()
     }
     if s.cuffed then
         table.insert(rows, "Call prisoner transport")
-        table.insert(rows, "Uncuff")
     end
     local ok, err = GameUI.menu(rows, {
         on_select = function(index: number)
@@ -1391,6 +1391,9 @@ local function open_talk_menu()
                 V.drug_test(r)
             elseif index == 6 then
                 V.frisk(r)
+            elseif index == 8 and s.cuffed then
+                V.uncuff(s)
+                V.menu_next = open_talk_menu
             elseif index == 8 then
                 if V.type_stays_in(s) then
                     hint("TRAFFIC STOP", r.name .. " refuses to get out. Damage the car or cuff them.", 5)
@@ -1413,9 +1416,6 @@ local function open_talk_menu()
                 finish_with_release(s)
             elseif index == 12 then
                 V.arrest_to_transport(s)
-            elseif index == 13 then
-                V.uncuff(s)
-                V.menu_next = open_talk_menu
             end
         end,
         on_cancel = function()
@@ -1616,8 +1616,9 @@ function V.stop_rows(s: Stop, questions: any, tickets: any): { any }
             end
         end),
     }
-    -- before the arrest: citation and arrest; after it (cuffed): take into custody, no citation
+    -- citations before and after the arrest; after it (cuffed): take into custody
     local let_go = table.remove(rows)
+    table.insert(rows, UI.submenu("Issue a citation", tickets))
     if s.cuffed then
         table.insert(rows, UI.action("Take into custody", function()
             V.close_stop_page()
@@ -1635,7 +1636,6 @@ function V.stop_rows(s: Stop, questions: any, tickets: any): { any }
             V.uncuff(s)
         end))
     else
-        table.insert(rows, UI.submenu("Issue a citation", tickets))
         table.insert(rows, act("Arrest", function()
             V.cuff(s)
         end))
@@ -5056,4 +5056,4 @@ end)
 -- reload: COP group gate test removed
 -- 2026-12-20: reload, showroom pool and paint log
 -- reload: modify part ids
--- reload: uncuff
+-- reload: cite when cuffed
