@@ -270,11 +270,11 @@ return function(M: any)
         for key, p in V.shop_pool do
             out[key] = V.hex(p.car)
         end
-        vise.storage.set("shop_pool", out)
+        vise.storage.set("shop_pool2", out)
     end
     local function load_pool()
         V.shop_pool = {}
-        local saved = vise.storage.get("shop_pool")
+        local saved = vise.storage.get("shop_pool2")
         if type(saved) ~= "table" then
             return
         end
@@ -528,11 +528,14 @@ return function(M: any)
                 return -- its parts need a moment and it drops onto its wheels
             end
             settle(s, s.car)
-            -- the game's own "Enforcer Coquette" preset, before the kit so the siren parts go on top. Approved by the
-            -- user 2026-12-19; signature from the game code (h,u32). An error switches it off.
-            if short(model) == "3405B7E9" and not V.preset_off then
-                log("showroom: applying preset A5088879 (Enforcer Coquette)")
-                local ok, err = call("VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH", "h,u32->", s.car, 0xA5088879)
+            -- The game's own police preset, before the kit so the siren parts go on top: with only bar + siren parts
+            -- the siren sounds but the bar stays dark. Hashes: Florinida Research Library (Stanier, Bison, Landstalker,
+            -- Buffalo, Gauntlet, Coquette). Native approved by the user 2026-12-19 (h,u32). An error switches it off.
+            local preset = ({ ["2349C98F"] = 0x8BDE041C, ["9079F6FE"] = 0x2F56BEA2, D376E60B = 0x82D4A58C,
+                ["5D528CAE"] = 0x845C4327, ["9626C217"] = 0x829DF565, ["3405B7E9"] = 0xA5088879 })[short(model)]
+            if preset ~= nil and not V.preset_off then
+                log(string.format("showroom: applying police preset %08X", preset))
+                local ok, err = call("VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH", "h,u32->", s.car, preset)
                 if not ok then
                     V.preset_off = true
                     log("showroom: preset failed, off: " .. tostring(err))

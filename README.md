@@ -11,8 +11,8 @@ ticket, arrest or let them go. Get it wrong and it costs you.
 | :--- | :--- |
 | **Game** | GTA VI 1.0.2.1, PC |
 | **Needs** | [VISE](https://github.com/letilav0/VISE) 0.8.0 or newer The launcher adds it if it is missing |
-| **Version** | 1.1.8, see the [changelog](CHANGELOG.md) |
-| **State** | 1.1.8. Some parts are still untested, see [Not played through yet](#not-played-through-yet) |
+| **Version** | 1.1.9, see the [changelog](CHANGELOG.md) |
+| **State** | 1.1.9. Some parts are still untested, see [Not played through yet](#not-played-through-yet) |
 | **License** | Code GPL-3.0, officer voice CC BY-NC-SA 4.0 ([details](#credits)) |
 | **Fluxer**  | https://fluxer.gg/EOMffVjq |
 | **Discord** | https://discord.com/invite/xcCzTQHZQw
@@ -79,7 +79,7 @@ scripts\
 Start the game and look for `leonida_patrol: loaded` in `vise.log`.
 </details>
 
-**Your first station.** Five are built in, each with a patrol car shop next to it: Key Lento Police Department, Coast Guard Southwind, Watson Bay Police Department, Mariana County Sheriff's Office and Hamlet Police Department. For more,
+**Your first station.** Five are built in, each with a patrol car shop next to it: Key Lento Police Department, Southwind National Coast Guard, Watson Bay Police Department, Mariana County Sheriff's Department and Hamlet Police Department. For more,
 drive to a police station or sheriff's office, open **F4** → **Extensions &
 Custom Menus** → **Leonida Patrol: Places** and pick **Add police station here** or
 **Add sheriff's department here**. Up to 32 stations are kept.

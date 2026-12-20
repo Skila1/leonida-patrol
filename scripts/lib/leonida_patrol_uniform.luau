@@ -203,6 +203,8 @@ return function(M: any)
             m = "0xE4FC08F0EA154ED0" }, -- vise-validate: model-hash
         { name = "Elite CG Heavy", tac = true,
             m = "0x9840711075AE2DD8" }, -- vise-validate: model-hash
+        { name = "Highway Patrol", -- reported by a player (NPC Inspector), no female model known yet
+            m = "0xCA1803977EEBCB17" }, -- vise-validate: model-hash
     }
     V.uniform_pick = vise.storage.get("uniform_pick") or 1
     if C.UNIFORMS[V.uniform_pick] == nil then

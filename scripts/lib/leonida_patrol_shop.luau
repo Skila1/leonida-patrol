@@ -588,6 +588,15 @@ return function(M: any)
     local function set_paint(shop: any, at: number)
         set_slot(shop, C.SHOP_PAINT_SLOT, shop.paints[at].item)
         shop.paint = at
+        -- test 2026-12-20: a chosen colour does not show on the preset cars. Which other paint layer is filled?
+        local layers: { string } = {}
+        for slot in C.SHOP_PAINT_LAYERS do
+            local item = item_in(shop.car, slot)
+            if item ~= nil then
+                table.insert(layers, hex(slot) .. "=" .. hex(item))
+            end
+        end
+        log(string.format("shop: paint %s, livery %d, layers %s", shop.paints[at].name, shop.liv, table.concat(layers, " ")))
     end
 
     -- a moment after a change: did the car take it? Tried once more, then it is only logged

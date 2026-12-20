@@ -427,11 +427,11 @@ C.BUILTIN_STATIONS = {
     -- Key Lento Police Dept., at the entrance arcade
     { builtin = "key_lento_pd", kind = "police", x = -2770.49, y = -6238.07, z = 3.83 },
     -- Coast Guard Southwind
-    { builtin = "coast_guard_southwind", kind = "police", x = -6233.28, y = -6804.36, z = 3.03 },
+    { builtin = "coast_guard_southwind", name = "Southwind National Coast Guard", label = 0x6D169DCE, kind = "police", x = -6233.28, y = -6804.36, z = 3.03 },
     -- Watson Bay Police Dept.
-    { builtin = "watson_bay_pd", kind = "police", x = -4980.97, y = -3367.13, z = 4.10 },
+    { builtin = "watson_bay_pd", name = "Watson Bay Police Department", label = 0x293960CF, kind = "police", x = -4980.97, y = -3367.13, z = 4.10 },
     -- Mariana County Sheriff's Office
-    { builtin = "mariana_county_so", kind = "sheriff", x = -3979.07, y = -2426.96, z = 26.52 },
+    { builtin = "mariana_county_so", name = "Mariana County Sheriff's Department", label = 0x0BFA5526, kind = "sheriff", x = -3979.07, y = -2426.96, z = 26.52 },
     -- Hamlet Police Dept.
     { builtin = "hamlet_pd", kind = "police", x = -2662.40, y = -3541.31, z = 10.45 },
 }
@@ -469,7 +469,7 @@ local function load_stations(): { Station }
     local list: { Station } = {}
     for _, b in C.BUILTIN_STATIONS do
         if not hidden_builtins[b.builtin :: string] then
-            table.insert(list, { x = b.x, y = b.y, z = b.z, kind = b.kind, builtin = b.builtin })
+            table.insert(list, { x = b.x, y = b.y, z = b.z, kind = b.kind, builtin = b.builtin, name = b.name, label = b.label })
         end
     end
     local own: { Station } = {}
@@ -821,14 +821,14 @@ C.STATION_BLIP_SCALE = 1.6 -- bigger than the game's own markers, so ours stand 
 -- from VISE's world POI catalog (plugins/vise-menu/src/world_poi_catalog.hpp).
 -- `full` replaces "<place> Police/Sheriff's Department" where that reads wrong.
 C.IMPOUNDS = {
-    { place = "Ambrosia", label = 0x6D169DCE, x = -2888.3, y = 4299.7 },
-    { place = "Capri", label = 0x293960CF, x = -7095.4, y = 248.7 },
+    { place = "Ambrosia", taken = true, label = 0x6D169DCE, x = -2888.3, y = 4299.7 },
+    { place = "Capri", taken = true, label = 0x293960CF, x = -7095.4, y = 248.7 },
     { place = "Hamlet", label = 0x1A2BB80F, x = -2678.0, y = -3583.6 },
     { place = "Key Lento", label = 0x89928CB0, x = -2779.9, y = -6201.7 },
     { place = "Leonard County", label = 0x49D69AD9, x = 146.1, y = 4096.9 },
     { place = "Leonida", label = 0xD3BDF462, x = -2546.4, y = 7919.4, full = "Leonida Highway Patrol" },
     { place = "Port Gellhorn", label = 0xBBCE07EB, x = -6246.4, y = 3168.4 },
-    { place = "Vice Beach", label = 0x0BFA5526, x = 1344.9, y = 2573.6 },
+    { place = "Vice Beach", taken = true, label = 0x0BFA5526, x = 1344.9, y = 2573.6 },
     { place = "Vice Beach", label = 0x1765E4E1, x = 1464.0, y = 381.6 },
     { place = "Vice City", label = 0x6F84BD46, x = -1253.7, y = -1382.9 },
     { place = "Vice-Dale", label = 0x1AFC6C9A, x = -743.0, y = 719.2 },
@@ -841,11 +841,15 @@ end
 
 -- the impound that names a station, or nil when none is close enough
 local function station_impound(s: Station): any
+    local own = s :: any
+    if own.label ~= nil then
+        return { label = own.label, full = own.name } -- a built-in station with its own name
+    end
     local best, best_d = nil, C.IMPOUND_MATCH_M
     for _, imp in C.IMPOUNDS do
         local dx, dy = s.x - imp.x, s.y - imp.y
         local d = math.sqrt(dx * dx + dy * dy)
-        if d < best_d then
+        if d < best_d and not imp.taken then
             best, best_d = imp, d
         end
     end
@@ -3257,7 +3261,7 @@ require("leonida_patrol_modify")({ C = C, V = V, log = log, hint = hint, call = 
     clock_s = function() return clock_s end, on_duty = function() return on_duty end,
     screen = function() return screen_w, screen_h end })
 
--- Uniform on duty and the police settings (ignore flags): lib/leonida_patrol_uniform.luau
+-- Uniform on duty and the police settings (ignore flags): lib/leonida_patrol_uniform.luau (Highway Patrol added)
 require("leonida_patrol_uniform")({ C = C, V = V, log = log, call = call, dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, is_cop_quiet = is_cop_quiet, hint = hint, find_officer = find_officer, on_duty = function() return on_duty end })
 
 
@@ -4929,7 +4933,7 @@ V.tick_body = function(dt: number)
     end
     -- Q = lights only, Alt tapped alone = siren (both only inside a vehicle, so on foot they do nothing)
     local siren_tap = alt_tapped()
-    if vise.input.is_down("SHIFT") then V.shift_t = now_s() end
+    if vise.input.is_down("SHIFT") then V.shift_t, V.shift_check = now_s(), true end
     local in_car = V.tick_me ~= nil and vehicle_of(V.tick_me) ~= nil
     if in_car then
         if V.bind_hit("pattern") then V.want_pattern = true
@@ -5132,6 +5136,22 @@ V.tick_body = function(dt: number)
     end
     MT.lap("uniform_lights")
     V.update_emergency(me, step)
+    -- the game darkens the light bar of some cars on Shift (user, 2026-12-20): set it anew once Shift is let go
+    if V.shift_check and now_s() - V.shift_t > 0.4 then
+        V.shift_check = false
+        local st, car = V.bar, vehicle_of(me)
+        if st ~= nil and st.veh == car and st.pattern > 0 and V.pattern_later == nil then
+            local _, lit = call("VEHICLE::IS_VEHICLE_SIREN_ON", "h->b", car)
+            log("bar: after shift, car says lights=" .. tostring(lit))
+            if lit ~= true then
+                call("VEHICLE::SET_VEHICLE_HAS_MUTED_SIRENS", "h,b->", car, not st.sound)
+                call("VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS", "h,b->", car, true)
+            end
+            -- off now, the pattern again a moment later (the same way a pattern change works)
+            pcall(vise.native.call, "VEHICLE::_SET_EMERGENCY_VEHICLE_SIREN_STATE", "h,i32,i32,i32->", car, 0, 0, 0)
+            V.pattern_later = { car = car, pattern = st.pattern, t = 0.25 }
+        end
+    end
     if V.pattern_later ~= nil then
         local pl = V.pattern_later
         pl.t -= step
@@ -5778,3 +5798,4 @@ end)
 -- reload: sky background taken out again
 -- alt = siren only 2026-12-19
 -- reload: COP group gate test removed
+-- 2026-12-20: reload, showroom pool and paint log

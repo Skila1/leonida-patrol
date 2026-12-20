@@ -5,6 +5,23 @@ All notable changes to Leonida Patrol. Versions follow `MAJOR.MINOR.PATCH`.
 Things marked *(experimental)* use game functions that are not fully verified
 yet: if something misbehaves, please open an issue with your `vise.log`.
 
+## 1.1.9 – 2026-12-20
+
+Small hotfix. Lua only: no new plugin. Restart the game once after updating.
+
+### Added
+- **Highway Patrol uniform** in the uniform shop (tan shirt, campaign hat, patches), male characters only for now. Thanks to the player who reported it. *(not tested yet)*
+
+### Changed
+- **Station names:** Southwind National Coast Guard, Watson Bay Police Department and Mariana County Sheriff's Department use their own names instead of a nearby one. *(not tested yet)*
+
+### Fixed
+- **Light bar** on the Stanier, Bison, Landstalker, Buffalo and Gauntlet from the patrol car shop stayed dark. Buy or fetch the car again.
+- **Light bar went dark on Shift** on some cars; the pattern is now set again. *(not tested yet)*
+
+### Known issues
+- A chosen paint colour may not show on some shop cars.
+
 ## 1.1.8 – 2026-12-19
 
 Patrol car prices and ranks, and the SMG rank, are tuned. Lua values only: no new plugin.
