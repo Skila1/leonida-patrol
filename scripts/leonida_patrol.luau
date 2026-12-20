@@ -1190,6 +1190,16 @@ function V.cuff(s: Stop)
     hint("ARREST", s.record.name .. " is cuffed. Search the car (at the car), frisk and question them, then take them into custody.", 7)
 end
 
+-- takes the handcuffs off again, the stop stays open
+function V.uncuff(s: Stop)
+    if not s.cuffed then
+        return
+    end
+    s.cuffed = false
+    V.uncuff_ped(s.driver)
+    hint("TRAFFIC STOP", s.record.name .. " is no longer cuffed.", 4)
+end
+
 local function finish_with_arrest(s: Stop)
     local r = s.record
     local case = nil
@@ -1346,6 +1356,7 @@ local function open_talk_menu()
     }
     if s.cuffed then
         table.insert(rows, "Call prisoner transport")
+        table.insert(rows, "Uncuff")
     end
     local ok, err = GameUI.menu(rows, {
         on_select = function(index: number)
@@ -1402,6 +1413,9 @@ local function open_talk_menu()
                 finish_with_release(s)
             elseif index == 12 then
                 V.arrest_to_transport(s)
+            elseif index == 13 then
+                V.uncuff(s)
+                V.menu_next = open_talk_menu
             end
         end,
         on_cancel = function()
@@ -1616,6 +1630,9 @@ function V.stop_rows(s: Stop, questions: any, tickets: any): { any }
             if stop == s then
                 V.arrest_to_transport(s)
             end
+        end))
+        table.insert(rows, act("Uncuff", function()
+            V.uncuff(s)
         end))
     else
         table.insert(rows, UI.submenu("Issue a citation", tickets))
@@ -5039,4 +5056,4 @@ end)
 -- reload: COP group gate test removed
 -- 2026-12-20: reload, showroom pool and paint log
 -- reload: modify part ids
--- reload: 1.1.11
+-- reload: uncuff

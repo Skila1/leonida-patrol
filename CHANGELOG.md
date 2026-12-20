@@ -5,6 +5,13 @@ All notable changes to Leonida Patrol. Versions follow `MAJOR.MINOR.PATCH`.
 Things marked *(experimental)* use game functions that are not fully verified
 yet: if something misbehaves, please open an issue with your `vise.log`.
 
+## 1.1.12 – 2026-12-20
+
+Small hotfix. Lua only: no new plugin.
+
+### Added
+- **Uncuff:** take the handcuffs off again; the stop stays open.
+
 ## 1.1.11 – 2026-12-20
 
 New plugin `leonida_ui.asi` and updated `leonida_rs.asi`: install with the launcher and restart the game once.
