@@ -545,11 +545,22 @@ return function(M: any)
         return 0.5 + ux * k, 0.5 + uy * k
     end
 
+    -- our PNGs go through the game's renderer: the VISE overlay draws nothing with frame generation on
+    function V.picture(path: string, x: number, y: number, w: number, h: number, c: any)
+        local Draw = V.UI.draw
+        local p = Draw.picture(path)
+        if p ~= nil then
+            Draw.image(p, x, y, w, h, c)
+        end
+    end
+
     function V.draw_markers()
         local Draw = V.UI.draw
         local W, H = Draw.width(), Draw.height()
         for _, icon in M.icon_draws() do
             if icon.fx ~= nil and icon.fy ~= nil and icon.klabel ~= nil then
+                local n = icon.size * 0.75 -- icon.size is px on a 1440 screen, the kit is 1080 high
+                V.picture(icon.image, icon.fx * W - n / 2, icon.fy * H - n, n, n, { 255, 255, 255, 0.95 })
                 V.draw_marker_label(icon.klabel, icon.fx * W, icon.fy * H + 4)
             end
         end

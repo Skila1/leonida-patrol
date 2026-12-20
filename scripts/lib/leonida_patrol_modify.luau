@@ -371,19 +371,15 @@ return function(M: any)
             local accept = { key = "ui_ok", label = if st == "price" then "Buy" else "Equip" }
             V.draw_prompt(accept, bx - 32 - V.draw_prompt(accept, 0, ry - 16, 32 * K, true), ry - 16, 32 * K)
         end
+        V.draw_mod_images(p)
         Draw.set_alpha(1)
     end
 
-    -- render thread (on_hud): the design's icons
+    -- the design's icons, drawn last inside paint
     function V.draw_mod_images(p: any)
-        local Draw = V.UI.draw
-        local sw, sh = M.screen()
-        local kx, ky = sw / Draw.width(), sh / Draw.height()
-        local a = math.clamp(p.t / 0.14, 0, 1)
         local function image(name: string, x: number, y: number, size: number, c: any)
             local ix, iy = V.store_at(fit(x, y))
-            vise.ui.draw_image("leonida_patrol/mods/" .. name .. ".png", ix * kx, iy * ky, size * 0.75 * K * kx,
-                size * 0.75 * K * ky, c[1] / 255, c[2] / 255, c[3] / 255, a)
+            V.picture("leonida_patrol/mods/" .. name .. ".png", ix, iy, size * 0.75 * K, size * 0.75 * K, { c[1], c[2], c[3], 1 })
         end
         local slots = C.WEAPON_MODS[p.weapon.id].slots
         local w = 1692 / #slots - 16

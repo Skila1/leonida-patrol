@@ -1,6 +1,6 @@
 -- Leonida Patrol: backup menu along the bottom of the screen (hold D-pad Up), design "Backup-HUD" (2026-12-17).
 -- It does NOT take the UI focus: steering and gas stay with the player, only D-pad, A and B are read.
--- Panel and text are drawn by the UI kit (V.draw_backup_menu), the icons by the overlay (V.draw_backup_images).
+-- Panel, text and icons are drawn by the UI kit (V.draw_backup_menu).
 -- Part of leonida_patrol.luau; the main script calls the returned function once with the helpers it needs.
 
 return function(M: any)
@@ -129,6 +129,22 @@ return function(M: any)
         return 67 * S + label_w(label, 19 * S, "bold")
     end
 
+    local function pictures(m: any)
+        local x0, y = origin(m)
+        local function image(name: string, x: number, iy: number, w: number, h: number, c: any)
+            V.picture("leonida_patrol/backup/" .. name .. ".png", x, iy, w, h, c)
+        end
+        image("emblem", x0 + 45 * S, y + 14 * S, 54 * S, 54 * S, WHITE)
+        for i, u in C.BK_UNITS do
+            local cx = centre(x0, i)
+            local ink = if not m.on[i] then GREY elseif i == m.sel then ACCENT else WHITE
+            image(u.image, cx - 111 * S, y + 104 * S, 223 * S, 125 * S, ink) -- 512x288 file, the icon sits in its middle
+            if not m.on[i] then
+                image("lock", cx - 10 * S + label_w(u.text, LABEL, "condensed") / 2, y + 234 * S, 30 * S, 33 * S, GREY)
+            end
+        end
+    end
+
     local function paint(m: any)
         local Draw = V.UI.draw
         local x0, y = origin(m)
@@ -167,35 +183,12 @@ return function(M: any)
         if not m.on[m.sel] then
             V.put(C.BK_UNITS[m.sel].why, x0 + PANEL_W - 40 * S, hy - 8 * S, 19 * S, "plain", GREY, "right")
         end
+        pictures(m)
     end
 
-    local function pictures(m: any)
-        local x0, y = origin(m)
-        local sw, sh = M.screen()
-        local kx, ky = sw / V.UI.draw.width(), sh / V.UI.draw.height()
-        local function image(name: string, x: number, iy: number, w: number, h: number, c: any)
-            vise.ui.draw_image("leonida_patrol/backup/" .. name .. ".png", x * kx, iy * ky, w * kx, h * ky,
-                c[1] / 255, c[2] / 255, c[3] / 255, 1)
-        end
-        image("emblem", x0 + 45 * S, y + 14 * S, 54 * S, 54 * S, WHITE)
-        for i, u in C.BK_UNITS do
-            local cx = centre(x0, i)
-            local ink = if not m.on[i] then GREY elseif i == m.sel then ACCENT else WHITE
-            image(u.image, cx - 111 * S, y + 104 * S, 223 * S, 125 * S, ink) -- 512x288 file, the icon sits in its middle
-            if not m.on[i] then
-                image("lock", cx - 10 * S + label_w(u.text, LABEL, "condensed") / 2, y + 234 * S, 30 * S, 33 * S, GREY)
-            end
-        end
-    end
 
     function V.draw_backup_menu()
         guard(paint)
     end
 
-    -- render thread (on_hud): icons over the panel
-    function V.draw_backup_images()
-        if not V.hud_failed then
-            guard(pictures)
-        end
-    end
 end

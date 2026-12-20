@@ -19,7 +19,7 @@ const LANE_ARRIVE_M: f32 = 14.0;
 const LANE_BEHIND_MINE_M: f32 = 7.0;
 /// Sideways off the player's car, towards the traffic.
 const LANE_SHIFT_M: f32 = 1.5;
-const LANE_MAX_DRIVE_S: f64 = 20.0;
+const LANE_MAX_DRIVE_S: f64 = 35.0;
 const RAM_M: f32 = 35.0;
 const RAM_SPEED: f32 = 40.0;
 const BOOST_M_S: f32 = 40.0;
@@ -400,7 +400,8 @@ fn lane(c: &mut Ctx, u: &mut Unit, s: &Step) -> Option<&'static str> {
         return Some("scene");
     }
     u.task_t += s.dt;
-    if u.task_t >= 5.0 {
+    // a car that still stands did not take the order: give it again sooner
+    if u.task_t >= 5.0 || (u.task_t >= 2.0 && c.speed(s.car) < 0.5) {
         u.task_t = 0.0;
         let far = c.distance(s.me, s.car) > 60.0;
         c.drive_to(s, spot, far, if far { 30.0 } else { 20.0 });

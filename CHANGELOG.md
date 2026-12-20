@@ -5,6 +5,14 @@ All notable changes to Leonida Patrol. Versions follow `MAJOR.MINOR.PATCH`.
 Things marked *(experimental)* use game functions that are not fully verified
 yet: if something misbehaves, please open an issue with your `vise.log`.
 
+## 1.1.10 – 2026-12-20
+
+Small hotfix. New plugin: restart the game once after updating.
+
+### Fixed
+- **Missing pictures with frame generation:** the backup menu, weapon store, weapon mods and station icons showed empty boxes or no icon. The game now draws them itself. *(tested in the backup menu)*
+- **Secure the lane:** the unit gets more time to drive to the spot, and a car that did not move is told again sooner.
+
 ## 1.1.9 – 2026-12-20
 
 Small hotfix. Lua only: no new plugin. Restart the game once after updating.

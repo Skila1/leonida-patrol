@@ -5598,18 +5598,16 @@ vise.ui.on_hud(function()
     if V.screen_shown == false or V.hud_frames > 90 then -- 0.5.0 ticks come in bursts (33-45 Hz, stalls): 20 frames hid the HUD between ticks
         return
     end
-    V.draw_store_images() -- before ui_busy: the full-screen store is a focused kit panel
     if V.ui_busy then
         return -- the stop page covers the screen; its card shows the results
     end
     V.draw_showroom()
-    V.draw_backup_images()
     -- labels and the suspect marker come from the UI kit (V.draw_markers) when it runs
     local kit = V.kit_hud_on and not V.hud_failed and V.UI ~= nil
     for _, icon in icon_draws do
-        local half = icon.size / 2
-        vise.ui.draw_image(icon.image, icon.x - half, icon.y - icon.size, icon.size, icon.size, 1, 1, 1, 0.95)
         if not kit then
+            local half = icon.size / 2
+            vise.ui.draw_image(icon.image, icon.x - half, icon.y - icon.size, icon.size, icon.size, 1, 1, 1, 0.95)
             local text_w = #icon.label * 7
             vise.ui.draw_rect(icon.x - text_w / 2 - 5, icon.y + 2, text_w + 10, 18, 0.03, 0.06, 0.16, 0.7, 4.0)
             vise.ui.draw_text(icon.x - text_w / 2, icon.y + 3, icon.label, 1, 1, 1, 1)
