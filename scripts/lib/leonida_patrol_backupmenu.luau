@@ -187,8 +187,12 @@ return function(M: any)
     end
 
 
+    local function draw(m: any)
+        V.record(paint, m) -- our renderer when leonida_ui is there
+    end
+
     function V.draw_backup_menu()
-        guard(paint)
+        guard(draw)
     end
 
 end

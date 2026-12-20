@@ -1207,11 +1207,12 @@ class MainForm : Form
             foreach (var l in Directory.GetFiles(lib, "leonida_patrol_*.luau")) File.Delete(l);
     }
 
-    // both plugins are tried, even when the first one did not change
+    // all plugins are tried, even when an earlier one did not change
     static bool SetPlugins(string target, bool install)
     {
-        bool native = SetPlugin(target, install, "leonida_native"), rs = SetPlugin(target, install, "leonida_rs");
-        return native || rs;
+        bool native = SetPlugin(target, install, "leonida_native"), rs = SetPlugin(target, install, "leonida_rs"),
+            ui = SetPlugin(target, install, "leonida_ui");
+        return native || rs || ui;
     }
 
     // The game keeps a loaded plugin locked: it can be renamed but not overwritten, so the old one moves to

@@ -366,6 +366,10 @@ return function(M: any)
     -- for lib/leonida_patrol_modify.luau: the same guarded panel and the design's coordinates
     V.panel_open, V.store_at, V.store_box, V.store_write = open, at, box, write
 
+    local function store_recorded(p: any, is_top: boolean)
+        V.record(store_paint, p, is_top)
+    end
+
     -- which = "locker" or "store"; false when the old list menu has to do it
     function V.open_panel(which: string, rank: number): boolean
         if not ready() or (V.panel == nil and V.UI.busy()) then
@@ -382,7 +386,7 @@ return function(M: any)
             end
         end
         return open({
-            id = which, rows = rows, sel = sel, rank = rank, step = list_step, paint = if which == "store" then store_paint else list_paint,
+            id = which, rows = rows, sel = sel, rank = rank, step = list_step, paint = if which == "store" then store_recorded else list_paint,
             title = if which == "store" then "WEAPON STORE" elseif which == "shop" then "UNIFORM SHOP" else "LOCKER ROOM",
             sub = if which == "store" then "Your rank: " .. C.RANKS[rank].name elseif which == "shop" then "Police uniforms only." else "Gear up before you head out.",
         })

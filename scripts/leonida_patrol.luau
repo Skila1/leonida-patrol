@@ -790,681 +790,11 @@ local function confirm(action: string): boolean
 end
 local want_callout_now = false
 
--- ---------------------------------------------------------------------------
--- Blips and prompts
--- ---------------------------------------------------------------------------
+-- Station markers, names and saving: lib/leonida_patrol_stations.luau
+require("leonida_patrol_stations")({ C = C, V = V, GameUI = GameUI, log = log, call = call, hidden_builtins = hidden_builtins, stations = stations, station_blips = station_blips, station_prompts = station_prompts })
 
-local function remove_blip(id: number?)
-    if id ~= nil then
-        V.followed[id] = nil
-        GameUI.remove_blip(id)
-    end
-end
-
-local function remove_prompt(p: any)
-    if type(p) == "table" then
-        pcall(function()
-            p:remove()
-        end)
-    end
-end
-
--- The map can only show the game's own blip icons, and no police icon is known
--- for 1.0.2.1, so stations get a coloured marker on the map (white = police,
--- yellow = sheriff) and our own shield / star badge on screen (see on_hud).
-C.STATION_BLIP_SCALE = 1.6 -- bigger than the game's own markers, so ours stand out
-
--- A blip's name must be one of the game's text labels. Each station borrows the
--- label of the police impound lot nearest to it (impounds sit next to their
--- stations) and VISE::_SET_TEXT_LABEL gives that label the station's name, such
--- as "Key Lento Police Department". Places, label hashes and coordinates come
--- from VISE's world POI catalog (plugins/vise-menu/src/world_poi_catalog.hpp).
--- `full` replaces "<place> Police/Sheriff's Department" where that reads wrong.
-C.IMPOUNDS = {
-    { place = "Ambrosia", taken = true, label = 0x6D169DCE, x = -2888.3, y = 4299.7 },
-    { place = "Capri", taken = true, label = 0x293960CF, x = -7095.4, y = 248.7 },
-    { place = "Hamlet", label = 0x1A2BB80F, x = -2678.0, y = -3583.6 },
-    { place = "Key Lento", label = 0x89928CB0, x = -2779.9, y = -6201.7 },
-    { place = "Leonard County", label = 0x49D69AD9, x = 146.1, y = 4096.9 },
-    { place = "Leonida", label = 0xD3BDF462, x = -2546.4, y = 7919.4, full = "Leonida Highway Patrol" },
-    { place = "Port Gellhorn", label = 0xBBCE07EB, x = -6246.4, y = 3168.4 },
-    { place = "Vice Beach", taken = true, label = 0x0BFA5526, x = 1344.9, y = 2573.6 },
-    { place = "Vice Beach", label = 0x1765E4E1, x = 1464.0, y = 381.6 },
-    { place = "Vice City", label = 0x6F84BD46, x = -1253.7, y = -1382.9 },
-    { place = "Vice-Dale", label = 0x1AFC6C9A, x = -743.0, y = 719.2 },
-}
-C.IMPOUND_MATCH_M = 600 -- a station takes the name of an impound this close
-
-local function department(kind: string): string
-    return if kind == "sheriff" then "Sheriff's Department" else "Police Department"
-end
-
--- the impound that names a station, or nil when none is close enough
-local function station_impound(s: Station): any
-    local own = s :: any
-    if own.label ~= nil then
-        return { label = own.label, full = own.name } -- a built-in station with its own name
-    end
-    local best, best_d = nil, C.IMPOUND_MATCH_M
-    for _, imp in C.IMPOUNDS do
-        local dx, dy = s.x - imp.x, s.y - imp.y
-        local d = math.sqrt(dx * dx + dy * dy)
-        if d < best_d and not imp.taken then
-            best, best_d = imp, d
-        end
-    end
-    return best
-end
-
-local function station_name(s: Station): string
-    local imp = station_impound(s)
-    if imp == nil then
-        return department(s.kind)
-    end
-    return imp.full or (imp.place .. " " .. department(s.kind))
-end
-
-local set_labels: { number } = {} -- label hashes this script gave words
-
-local function text_buffer(words: string): buffer
-    local b = buffer.create(#words + 1) -- zero-filled, so the last byte is the NUL
-    buffer.writestring(b, 0, words)
-    return b
-end
-
-local function clear_station_labels()
-    for _, hash in set_labels do
-        pcall(vise.native.call, "VISE::_CLEAR_TEXT_LABEL", "u32->b", hash)
-    end
-    set_labels = {}
-end
-
--- give every station's borrowed label the station's name (first station wins
--- when two share an impound)
-local function set_station_labels()
-    clear_station_labels()
-    local used: { [number]: boolean } = {}
-    for _, s in stations do
-        local imp = station_impound(s)
-        if imp ~= nil and not used[imp.label] then
-            used[imp.label] = true
-            local words = station_name(s)
-            local ok, shown = pcall(vise.native.call, "VISE::_SET_TEXT_LABEL", "u32,buf->b", imp.label, text_buffer(words))
-            if ok then
-                table.insert(set_labels, imp.label)
-            end
-            log(string.format("map name %q: %s", words, if ok then tostring(shown) else "error " .. tostring(shown)))
-        end
-    end
-end
-
-local function clear_station_markers()
-    for _, id in station_blips do
-        remove_blip(id)
-    end
-    station_blips = {}
-    for _, p in station_prompts do
-        remove_prompt(p)
-    end
-    station_prompts = {}
-end
-
-local function refresh_station_blips()
-    clear_station_markers()
-    for i, s in stations do
-        local id, err = GameUI.blip({
-            coords = { x = s.x, y = s.y, z = s.z },
-            style = C.BLIP_STYLE_WAYPOINT,
-            color = if s.kind == "sheriff" then C.COLOR_YELLOW else C.COLOR_WHITE,
-            scale = C.STATION_BLIP_SCALE,
-            icon = if s.kind == "sheriff" then "sheriff_station" else "police_station",
-        })
-        if id ~= nil then
-            station_blips[i] = id
-            local imp = station_impound(s)
-            if imp ~= nil then
-                call("MAP::_BLIP_SET_TEXT_BY_HASH", "i32,u32->", id, imp.label)
-            end
-        end
-        log(string.format("map marker %s at (%.1f, %.1f): %s", s.kind, s.x, s.y,
-            if id ~= nil then "blip " .. tostring(id) else "failed: " .. tostring(err)))
-    end
-end
-
--- a save load can wipe script blips: put them back when one has gone
-local function check_station_blips()
-    for i, s in stations do
-        local id = station_blips[i]
-        local ok, bx, by = false, nil, nil
-        if id ~= nil then
-            ok, bx, by = call("MAP::GET_BLIP_COORDS", "i32->v3", id)
-        end
-        if not ok or type(bx) ~= "number" or math.abs(bx - s.x) > 5 or math.abs((by :: number) - s.y) > 5 then
-            refresh_station_blips()
-            return
-        end
-    end
-end
-
-
-local function save_stations()
-    local list = {}
-    for _, s in stations do
-        if s.builtin == nil then -- built-in stations come from the mod, not the save
-            table.insert(list, { x = s.x, y = s.y, z = s.z, kind = s.kind })
-        end
-    end
-    vise.storage.set("stations", list)
-    vise.storage.remove("station")
-    local hidden = {}
-    for id in hidden_builtins do
-        table.insert(hidden, id)
-    end
-    table.sort(hidden)
-    vise.storage.set("hidden_builtin_stations", hidden)
-end
-
--- ---------------------------------------------------------------------------
--- Finding a suspect in traffic
--- ---------------------------------------------------------------------------
-
--- VEHICLE::GET_CLOSEST_VEHICLE crashes the game in 1.0.2.1: model 0 always,
--- and real model hashes too when that model is not loaded (null CModelInfo
--- read at +0x4AAD563, seen twice). So we never call it. Instead we ask for the
--- closest ped at points around the search area (PED::GET_CLOSEST_PED, confirmed
--- in game) and take the car that ped is driving.
-C.POINTS_PER_TICK = 6
-C.PED_ANY = -1
-V.traffic_search_broken = false -- set if the search native ever errors
-V.traffic_buf = buffer.create(16)
-
--- GET_CLOSEST_PED's five bool flags decide who it returns; one set may skip
--- people in cars. If a search finds no driver, the mod tries the other 31 sets
--- (one per pass) and keeps the first that finds one (storage "traffic_ped_flags").
-V.saved_tflags = vise.storage.get("traffic_ped_flags")
-V.traffic_flags = { true, false, false, false, true }
-V.traffic_flags_known = false
-if type(V.saved_tflags) == "table" and #V.saved_tflags == 5 then
-    V.traffic_flags = V.saved_tflags :: any
-    V.traffic_flags_known = true
-end
-
-local function mask_flags(mask: number): { boolean }
-    local f = {}
-    for bit = 0, 4 do
-        table.insert(f, (mask // (2 ^ bit)) % 2 == 1)
-    end
-    return f
-end
-
-local function tflags_text(f: { boolean }): string
-    local t = {}
-    for _, v in f do
-        table.insert(t, if v then "1" else "0")
-    end
-    return table.concat(t)
-end
-
-local function traffic_ped_at(x: number, y: number, z: number, radius: number, f: { boolean }): string?
-    buffer.fill(V.traffic_buf, 0, 0)
-    local ok, found = pcall(vise.native.call, "PED::GET_CLOSEST_PED", "v3,f32,b,b,buf,b,b,b,i32->b",
-        x, y, z, radius, f[1], f[2], V.traffic_buf, f[3], f[4], f[5], C.PED_ANY)
-    if not ok then
-        V.traffic_search_broken = true
-        log("traffic search stopped for this session: " .. tostring(found))
-        return nil
-    end
-    if found ~= true then
-        return nil
-    end
-    local h = buffer.readstring(V.traffic_buf, 0, 16)
-    return if valid(h) then h else nil
-end
-
-type Search = {
-    mode: string, -- "callout" | "ahead"
-    kind: any,
-    x: number, y: number, z: number, radius: number,
-    fx: number, fy: number, -- player facing (for "ahead")
-    px: number, py: number,
-    my_car: string?,
-    index: number,
-    points: { { number } },
-    best_veh: string?, best_drv: string?, best_score: number,
-    flags: { boolean },
-    probe: number, -- -1 = normal pass, 0..31 = trying flag set `probe`
-    hits: number, people: number, in_cars: number, drivers: number,
-    seen: { [string]: boolean },
-}
-local search: Search? = nil
-
--- PED::GET_PED_NEARBY_VEHICLES ("h,u64->", research note) writes a pointer to
--- a game-managed array of vehicle handles into the u64 we pass. The array's
--- layout is not documented, so we read it with vise.memory.read (checked, it
--- cannot crash) and keep every 16-byte slot that is a live vehicle
--- (ENTITY::GET_ENTITY_TYPE == 2). GET_CLOSEST_PED never returns people in cars.
-V.nearby_out = buffer.create(8)
-V.nearby_broken = false
-V.nearby_dumped = false -- the "none found" dump is logged once
-
--- Bicycles are no suspects, no event cars, no anchors (user wish 2026-12-14). VEHICLE::GET_VEHICLE_CLASS h->i32 is NOT in the
--- verified list (user approved 2026-12-14): class 13 = cycles. An error switches the filter off for the session.
-V.cycle_filter_broken = false
-function V.is_cycle(veh: string): boolean
-    if V.cycle_filter_broken then
-        return false
-    end
-    local ok, cls = pcall(vise.native.call, "VEHICLE::GET_VEHICLE_CLASS", "h->i32", veh)
-    if not ok then
-        V.cycle_filter_broken = true
-        log("cycle filter off for this session: " .. tostring(cls))
-        return false
-    end
-    if cls == 13 and not V.cycle_logged then
-        V.cycle_logged = true
-        log("cycle filter: a bicycle was left out of the suspect search")
-    end
-    return cls == 13
-end
-
-local function nearby_vehicles(me: string): { string }
-    local list: { string } = {}
-    if V.nearby_broken then
-        return list
-    end
-    buffer.fill(V.nearby_out, 0, 0)
-    local ok, err = pcall(vise.native.call, "PED::GET_PED_NEARBY_VEHICLES", "h,buf->", me, V.nearby_out)
-    if not ok then
-        V.nearby_broken = true
-        log("nearby vehicles stopped for this session: " .. tostring(err))
-        return list
-    end
-    local lo, hi = buffer.readu32(V.nearby_out, 0), buffer.readu32(V.nearby_out, 4)
-    local addr = hi * 4294967296 + lo
-    if addr < 65536 then
-        log("nearby vehicles: no array (" .. string.format("0x%08X%08X", hi, lo) .. ")")
-        return list
-    end
-    local mem = vise.memory.read(addr, 1024) or vise.memory.read(addr, 256)
-    if mem == nil then
-        log(string.format("nearby vehicles: array at 0x%X not readable", addr))
-        return list
-    end
-    local seen: { [string]: boolean } = {}
-    local size = buffer.len(mem)
-    local off = 0
-    while off + 16 <= size do
-        local h = buffer.readstring(mem, off, 16)
-        if not seen[h] and vise.native.handle_valid(h) then
-            seen[h] = true
-            local ok_e, exists = pcall(vise.native.call, "ENTITY::DOES_ENTITY_EXIST", "h->b", h)
-            if ok_e and exists == true then
-                local ok_t, kind = pcall(vise.native.call, "ENTITY::GET_ENTITY_TYPE", "h->u32", h)
-                if ok_t and kind == 2 and not (V.shop_is_stashed ~= nil and V.shop_is_stashed(h)) then -- hidden shop cars
-                    table.insert(list, h)
-                end
-            end
-        end
-        off += 8
-    end
-    if #list == 0 and not V.nearby_dumped then
-        V.nearby_dumped = true
-        local hex = {}
-        for i = 0, math.min(63, size - 1) do
-            table.insert(hex, string.format("%02X", buffer.readu8(mem, i)))
-        end
-        log("nearby vehicles: none found; array starts " .. table.concat(hex))
-    end
-    return list
-end
-
-nearby_vehicles = MT.list("veh", nearby_vehicles) -- measurement only
-
--- The same for people: PED::GET_PED_NEARBY_PEDS ("h,buf,i32->", research sig
--- "h,u64,i32->" corroborated: ped, out array pointer, ped type to ignore) fills
--- a game array like the vehicle list above. Slots with GET_ENTITY_TYPE == 1.
-V.nearby_peds_broken = false
-
-function V.nearby_peds(me: string): { string }
-    local list: { string } = {}
-    if V.nearby_peds_broken then
-        return list
-    end
-    buffer.fill(V.nearby_out, 0, 0)
-    local ok, err = pcall(vise.native.call, "PED::GET_PED_NEARBY_PEDS", "h,buf,i32->", me, V.nearby_out, -1)
-    if not ok then
-        V.nearby_peds_broken = true
-        log("nearby peds stopped for this session: " .. tostring(err))
-        return list
-    end
-    local lo, hi = buffer.readu32(V.nearby_out, 0), buffer.readu32(V.nearby_out, 4)
-    local addr = hi * 4294967296 + lo
-    if addr < 65536 then
-        log("nearby peds: no array")
-        return list
-    end
-    local mem = vise.memory.read(addr, 1024) or vise.memory.read(addr, 256)
-    if mem == nil then
-        return list
-    end
-    local seen: { [string]: boolean } = {}
-    local off = 0
-    while off + 16 <= buffer.len(mem) do
-        local h = buffer.readstring(mem, off, 16)
-        if h ~= me and not seen[h] and vise.native.handle_valid(h) then
-            seen[h] = true
-            local ok_e, exists = pcall(vise.native.call, "ENTITY::DOES_ENTITY_EXIST", "h->b", h)
-            if ok_e and exists == true then
-                local ok_t, kind = pcall(vise.native.call, "ENTITY::GET_ENTITY_TYPE", "h->u32", h)
-                if ok_t and kind == 1 then
-                    table.insert(list, h)
-                end
-            end
-        end
-        off += 8
-    end
-    return list
-end
-
--- where to look: a grid of small circles over the area
-local function search_points(mode: string, cx: number, cy: number, fx: number, fy: number): { { number } }
-    local pts: { { number } } = {}
-    if mode == "ahead" then
-        for _, d in { -14, -7, 0, 7, 14 } do -- along the player's facing
-            table.insert(pts, { cx + fx * d, cy + fy * d, 8 })
-        end
-        return pts
-    end
-    for ring = 1, 4 do
-        local r = ring * 50
-        local n = ring * 6
-        for i = 0, n - 1 do
-            local a = (i + rand()) / n * math.pi * 2
-            table.insert(pts, { cx + math.cos(a) * r, cy + math.sin(a) * r, 30 })
-        end
-    end
-    return pts
-end
-
--- how good a candidate is (lower is better), or nil when it does not qualify
-local function score_candidate(s: Search, veh: string): number?
-    local vx, vy = pos(veh)
-    if vx == nil or V.is_cycle(veh) then
-        return nil
-    end
-    local dx, dy = (vx :: number) - s.px, (vy :: number) - s.py
-    local d = math.sqrt(dx * dx + dy * dy)
-    if s.mode == "ahead" then
-        if d < 3 or d > 45 then
-            return nil
-        end
-        local along = (dx * s.fx + dy * s.fy) / d
-        if along < 0.8 then
-            return nil -- not in front of the player
-        end
-        return d
-    end
-    -- the game's nearby-vehicle list only reaches a few dozen metres, so a
-    -- callout takes any driven car from 12 m out, preferring moving ones ~60 m away
-    if d < 12 or d > 250 then
-        return nil
-    end
-    -- a parked or standing car is no suspect for a callout (2026-12-14); a car that waits at a light for a moment is passed over too
-    local v = speed(veh)
-    if v < C.SUSPECT_MIN_MPS then
-        return nil
-    end
-    return math.abs(d - 60) + rand() * 30 + (if v > 2 then 0 else 80)
-end
-
-C.SUSPECT_MIN_MPS = 0.6 -- a callout suspect car moves at least this fast
-
-local function start_search(me: string, mode: string, kind: any): boolean
-    if V.traffic_search_broken then
-        return false
-    end
-    local px, py, pz = pos(me)
-    if px == nil then
-        return false
-    end
-    local my_car = vehicle_of(me)
-    local ok, fx, fy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", my_car or me)
-    if not ok or type(fx) ~= "number" then
-        fx, fy = 0, 1
-    end
-    local cx, cy, radius = px :: number, py :: number, 220
-    if mode == "ahead" then
-        cx, cy, radius = (px :: number) + fx * 22, (py :: number) + fy * 22, 26
-    end
-    search = {
-        mode = mode, kind = kind,
-        x = cx, y = cy, z = pz :: number, radius = radius,
-        fx = fx, fy = fy :: number, px = px :: number, py = py :: number,
-        my_car = my_car, index = 1, points = search_points(mode, cx, cy, fx, fy :: number),
-        best_veh = nil, best_drv = nil, best_score = math.huge,
-        flags = V.traffic_flags, probe = 31, -- no flag set returns people in cars (all 32 tried in game)
-        hits = 0, people = 0, in_cars = 0, drivers = 0, seen = {},
-    }
-    -- first choice: the game's own list of vehicles near the player
-    local s = search :: Search
-    local cars = nearby_vehicles(me)
-    for _, veh in cars do
-        if veh ~= my_car then
-            s.in_cars += 1
-            local drv = driver_of(veh)
-            if drv ~= nil and drv ~= me and not is_dead(drv) and not is_cop_quiet(drv) then
-                s.drivers += 1
-                -- the list's slots may be short-lived handles; ask the game for
-                -- the car again through its driver to get a lasting one
-                local car = vehicle_of(drv) or veh
-                local sc = score_candidate(s, car)
-                if sc ~= nil and sc < s.best_score then
-                    s.best_veh, s.best_drv, s.best_score = car, drv, sc
-                end
-            end
-        end
-    end
-    log(string.format("nearby vehicles: %d cars, %d with a driver, suspect %s", s.in_cars, s.drivers,
-        if s.best_veh ~= nil then "yes" else "no"))
-    if s.best_veh ~= nil then
-        s.points = {} -- done: no ped probing needed
-        s.probe = 31
-    end
-    return true
-end
-
-
--- runs part of the search; returns true when it has finished
--- runs part of the search; returns true when it has finished
-local function step_search(me: string): boolean
-    local s = search
-    if s == nil then
-        return true
-    end
-    local done = 0
-    while done < C.POINTS_PER_TICK and s.index <= #s.points do
-        local pt = s.points[s.index]
-        s.index += 1
-        done += 1
-        local ped = traffic_ped_at(pt[1], pt[2], s.z, pt[3], s.flags)
-        if V.traffic_search_broken then
-            return true
-        end
-        if ped ~= nil then
-            s.hits += 1
-        end
-        if ped ~= nil and ped ~= me and not s.seen[ped] and not is_dead(ped) then
-            s.seen[ped] = true
-            s.people += 1
-            local veh = vehicle_of(ped)
-            if veh ~= nil then
-                s.in_cars += 1
-            end
-            if veh ~= nil and veh ~= s.my_car and driver_of(veh) == ped and not is_cop_quiet(ped) then
-                s.drivers += 1
-                local sc = score_candidate(s, veh)
-                if sc ~= nil and sc < s.best_score then
-                    s.best_veh, s.best_drv, s.best_score = veh, ped, sc
-                end
-            end
-        end
-    end
-    return s.index > #s.points
-end
-
-C.STREETS = {
-    "Palm Avenue", "Bayview Road", "Coral Way", "Mangrove Lane", "Pelican Drive",
-    "Harbor Street", "Sawgrass Court", "Cypress Boulevard", "Sunset Terrace", "Marlin Road",
-    "Orange Grove Drive", "Seagrape Lane", "Heron Way", "Key Street", "Lighthouse Road",
-}
-C.PRIORS = {
-    "Petty theft", "Driving under the influence", "Possession of a controlled substance",
-    "Disorderly conduct", "Reckless driving", "Driving with a suspended license",
-    "Simple battery", "Trespassing", "Vandalism", "Resisting an officer",
-}
-C.WARRANTS = {
-    "Failure to appear in court", "Probation violation", "Aggravated assault",
-    "Grand theft auto", "Unpaid child support", "Burglary",
-}
--- found on the driver in a frisk
-C.CARRY = {
-    { text = "a folding knife", arrest = false },
-    { text = "a bag of cocaine", arrest = true },
-    { text = "a roll of cash and a scale", arrest = true },
-    { text = "a loaded handgun with no permit", arrest = true },
-    { text = "a few loose pills", arrest = true },
-}
-C.LEGAL_BAC = 0.08
-
--- a Florida-style tag "ABC D12" (no I, O, Q: easy to read out)
-C.PLATE_LETTERS = "ABCDEFGHJKLMNPRSTUVWXYZ"
-function V.make_plate(): string
-    local function letter(): string
-        local k = rand_int(1, #C.PLATE_LETTERS)
-        return string.sub(C.PLATE_LETTERS, k, k)
-    end
-    return letter() .. letter() .. letter() .. " " .. letter() .. tostring(rand_int(0, 9)) .. tostring(rand_int(0, 9))
-end
-
-local function make_record(kind: any): Record
-    local license = "Valid"
-    local roll = rand()
-    if roll < 0.10 then
-        license = "Suspended"
-    elseif roll < 0.18 then
-        license = "Expired"
-    elseif roll < 0.22 then
-        license = "None"
-    end
-    local contraband = nil
-    if rand() < (kind.contraband or 0) then
-        contraband = pick(C.CONTRABAND)
-    end
-    local carry = nil
-    if rand() < (kind.contraband or 0) * 0.6 then
-        carry = pick(C.CARRY)
-    end
-    local priors = {}
-    for _ = 1, (if rand() < 0.35 then rand_int(1, 3) else 0) do
-        table.insert(priors, string.format("%s (%d)", pick(C.PRIORS), rand_int(2012, 2025)))
-    end
-    local bac = 0.0
-    if (kind.dui == true or kind.drunk == true) and rand() < 0.85 then
-        bac = 0.08 + rand() * 0.12
-    elseif rand() < 0.08 then
-        bac = 0.02 + rand() * 0.09
-    end
-    bac = math.floor(bac * 100 + 0.5) / 100
-    local name = pick(C.FIRST_NAMES) .. " " .. pick(C.LAST_NAMES)
-    local stolen = kind.stolen == true
-    local warrant = rand() < (kind.warrant or 0)
-    local guilty = warrant or stolen or bac >= C.LEGAL_BAC or contraband ~= nil or carry ~= nil
-    local rec: any = {
-        name = name,
-        plate = V.make_plate(),
-        age = rand_int(18, 74),
-        address = string.format("%d %s", rand_int(100, 9899), pick(C.STREETS)),
-        license = license,
-        priors = priors,
-        warrant = warrant,
-        warrant_for = if warrant then pick(C.WARRANTS) else nil,
-        stolen = stolen,
-        owner = if stolen then pick(C.FIRST_NAMES) .. " " .. pick(C.LAST_NAMES) else name,
-        registration = if rand() < 0.12 then "Expired" else "Valid",
-        insurance = if rand() < 0.12 then "None" else "Valid",
-        bac = bac,
-        dui = bac >= C.LEGAL_BAC,
-        contraband = contraband,
-        carry = carry,
-        honest = not guilty or rand() < 0.35,
-        nervous = guilty and rand() < 0.7,
-        evaded = false,
-        checked = false,
-        searched = false,
-        plate_run = false,
-        breath_tested = false,
-        frisked = false,
-    }
-    if type(kind.record) == "table" then -- fixed fields from the call (lib/leonida_patrol_calls.luau)
-        for k, v in kind.record do
-            rec[k] = v
-        end
-    end
-    return rec
-end
-
-local function arrest_justified(r: Record): boolean
-    return r.warrant or r.stolen or r.dui or r.evaded or r.drugs == true
-        or (r.contraband ~= nil and r.contraband.arrest)
-        or (r.carry ~= nil and r.carry.arrest)
-        or (V.foot_arrest_ok ~= nil and V.foot_arrest_ok(r))
-end
-
--- Fine catalog. `applies` says whether the offence really happened; `proof`
--- names the check that shows it (a ticket backed by a check earns more).
-C.OFFENSES = {
-    { text = "Running a red light", fine = 150, proof = nil,
-        applies = function(r: Record, kind: any): boolean
-            return kind.violation == true or (kind.id == "self" and (r.event_kind == nil or r.event_kind == "redlight"))
-        end },
-    { text = "Speeding", fine = 180, proof = nil,
-        applies = function(r: Record, kind: any): boolean
-            return kind.id == "self" and (r.event_kind == nil or r.event_kind == "speed")
-        end },
-    { text = "Reckless driving", fine = 350, proof = nil,
-        applies = function(r: Record, kind: any): boolean return kind.id == "dui" or r.evaded or r.event_kind == "reckless" end },
-    { text = "Driving on a suspended license", fine = 500, proof = "checked",
-        applies = function(r: Record, kind: any): boolean return r.license == "Suspended" end },
-    { text = "Expired driver's license", fine = 120, proof = "checked",
-        applies = function(r: Record, kind: any): boolean return r.license == "Expired" end },
-    { text = "Driving without a license", fine = 300, proof = "checked",
-        applies = function(r: Record, kind: any): boolean return r.license == "None" end },
-    { text = "No proof of insurance", fine = 300, proof = "plate_run",
-        applies = function(r: Record, kind: any): boolean return r.insurance ~= "Valid" end },
-    { text = "Expired registration", fine = 100, proof = "plate_run",
-        applies = function(r: Record, kind: any): boolean return r.registration ~= "Valid" end },
-    { text = "Open container", fine = 200, proof = "searched",
-        applies = function(r: Record, kind: any): boolean
-            return r.contraband ~= nil and not r.contraband.arrest
-        end },
-    { text = "Driving under the influence", fine = 1000, proof = "breath_tested",
-        applies = function(r: Record, kind: any): boolean return r.dui end },
-    { text = "Driving under the influence of drugs", fine = 1000, proof = "drug_tested",
-        applies = function(r: Record, kind: any): boolean return r.drugs == true end },
-}
-
-local function citation_justified(r: Record, kind: any): boolean
-    for _, o in (if kind.on_foot then C.FOOT_OFFENSES else C.OFFENSES) do
-        if o.applies(r, kind) then
-            return true
-        end
-    end
-    return false
-end
-
--- Checks at a traffic stop (plate, ID, questions, breath test, frisk) and the document cards: lib/leonida_patrol_checks.luau
-require("leonida_patrol_checks")({ C = C, V = V, rand_int = rand_int, pick = pick, hint = hint })
-
+-- Finding a suspect in traffic and the driver's record: lib/leonida_patrol_traffic.luau
+require("leonida_patrol_traffic")({ C = C, V = V, rand = rand, rand_int = rand_int, pick = pick, log = log, MT = MT, call = call, valid = valid, pos = pos, vehicle_of = vehicle_of, is_dead = is_dead, speed = speed, driver_of = driver_of, is_cop_quiet = is_cop_quiet, hint = hint })
 
 -- ---------------------------------------------------------------------------
 -- Vehicle control
@@ -1688,8 +1018,8 @@ local function clear_stop(release: boolean)
     if s == nil then
         return
     end
-    remove_blip(s.blip)
-    remove_prompt(s.prompt)
+    V.remove_blip(s.blip)
+    V.remove_prompt(s.prompt)
     if V.talk_open then
         if V.stop_page ~= nil then
             V.close_stop_page()
@@ -1754,6 +1084,34 @@ local function prisoner_follow(p: Prisoner, me: string)
     task_call("TASK::TASK_GO_TO_ENTITY", "h,h,i32,f32,f32->", p.ped, me, -1, 2.0, speed)
 end
 
+-- "Follow me" / "Wait here" for a person at a stop, e.g. to walk them off the road
+function V.follow_label(s: Stop): string
+    return if V.following == s then "Wait here" else "Follow me"
+end
+
+function V.follow_toggle(s: Stop)
+    if V.following == s then
+        V.following = nil
+        call("TASK::CLEAR_PED_TASKS", "h,b->", s.driver, true)
+        hint(string.upper(s.record.name), "Waits here.", 4)
+    else
+        V.following, V.follow_t = s, 99
+        V.keep_driver(s.driver, true)
+        hint(string.upper(s.record.name), "Follows you. Choose \"Wait here\" to stop.", 4)
+    end
+end
+
+function V.follow_tick(s: Stop, me: string, dt: number)
+    if V.following ~= s then
+        return
+    end
+    V.follow_t += dt
+    if V.follow_t >= 1.5 and dist_between(me, s.driver) > 1.6 then
+        V.follow_t = 0
+        task_call("TASK::TASK_GO_TO_ENTITY", "h,h,i32,f32,f32->", s.driver, me, -1, 1.2, 1.0)
+    end
+end
+
 local function take_into_custody(ped: string, name: string, case: any?)
     local car = vehicle_of(ped)
     if car ~= nil then
@@ -1775,7 +1133,7 @@ local function take_into_custody(ped: string, name: string, case: any?)
 end
 
 local function free_prisoner(p: Prisoner)
-    remove_blip(p.blip)
+    V.remove_blip(p.blip)
     V.uncuff_ped(p.ped)
     if valid(p.ped) then
         call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", p.ped, false)
@@ -1785,7 +1143,7 @@ local function free_prisoner(p: Prisoner)
 end
 
 local function book_prisoner(p: Prisoner, by_transport: boolean, keep: boolean?)
-    remove_blip(p.blip)
+    V.remove_blip(p.blip)
     if valid(p.ped) then
         call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", p.ped, false)
         if keep then -- sits in the transport van and rides away with it
@@ -1829,13 +1187,13 @@ function V.cuff(s: Stop)
     end
     V.cuff_ped(s.driver, car)
     V.say({ "j_custody", "custody" })
-    hint("ARREST", s.record.name .. " is cuffed. Search the car, frisk and question them, then take them into custody.", 7)
+    hint("ARREST", s.record.name .. " is cuffed. Search the car (at the car), frisk and question them, then take them into custody.", 7)
 end
 
 local function finish_with_arrest(s: Stop)
     local r = s.record
     local case = nil
-    if arrest_justified(r) then
+    if V.arrest_justified(r) then
         local bonus = if r.evaded then 40 else 0
         add_xp(C.XP.arrest + bonus, "lawful arrest of " .. r.name)
         V.note("arrest", true)
@@ -1885,7 +1243,7 @@ local function finish_with_citation(s: Stop, o: any)
         add_xp(C.XP.ticket_contested, string.format("ticket for %s, %s will contest it", string.lower(o.text), r.name))
         V.note("ticket", false)
     end
-    if arrest_justified(r) then
+    if V.arrest_justified(r) then
         hint("DISPATCH", "Heads up: " .. r.name .. " should have been arrested.", 6)
     end
     hint("CITATION", string.format("$%d ticket written: %s. Write more, or let them go.", o.fine, string.lower(o.text)), 5)
@@ -1898,12 +1256,15 @@ end
 
 local function finish_with_release(s: Stop)
     local r = s.record
-    if arrest_justified(r) then
+    if V.following == s then
+        V.follow_toggle(s) -- no follow task left when they go
+    end
+    if V.arrest_justified(r) then
         add_xp(C.XP.let_go, "you let " .. r.name .. " go with a reason to arrest them")
         V.note("release", "bad")
     elseif s.ticketed then
         log("stop ended after the tickets (paid out when written)")
-    elseif citation_justified(r, s.kind) then
+    elseif V.citation_justified(r, s.kind) then
         add_xp(C.XP.warning, "verbal warning for " .. r.name)
         V.note("release", "warn")
     else
@@ -1977,8 +1338,8 @@ local function open_talk_menu()
         "Breathalyzer test",
         "Drug test",
         { text = "Frisk the driver", enabled = s.driver_out },
-        "Search the vehicle",
         { text = "Order out of the vehicle", enabled = not s.driver_out },
+        { text = V.follow_label(s), enabled = s.driver_out },
         "Issue a citation",
         if s.cuffed then "Take into custody" else "Arrest",
         if s.ticketed then "Done, let them go" else "Let them go",
@@ -1992,6 +1353,15 @@ local function open_talk_menu()
             local cur = stop
             if cur == nil or cur ~= s then
                 return
+            end
+            if index == 8 then
+                V.follow_toggle(s)
+                return
+            elseif index > 8 then
+                index -= 1 -- the follow row is not in the numbering below
+            end
+            if index >= 7 then
+                index += 1 -- row 7 (search) moved to the car itself (V.search_vehicle)
             end
             if index == 1 then
                 r.checked = true
@@ -2010,14 +1380,6 @@ local function open_talk_menu()
                 V.drug_test(r)
             elseif index == 6 then
                 V.frisk(r)
-            elseif index == 7 then
-                r.searched = true
-                local c = r.contraband
-                if c ~= nil then
-                    hint("SEARCH", "You found " .. c.text .. " in the car.", 8)
-                else
-                    hint("SEARCH", "Nothing illegal in the car.", 6)
-                end
             elseif index == 8 then
                 if V.type_stays_in(s) then
                     hint("TRAFFIC STOP", r.name .. " refuses to get out. Damage the car or cuff them.", 5)
@@ -2222,11 +1584,6 @@ function V.stop_rows(s: Stop, questions: any, tickets: any): { any }
         act("Frisk the driver", function()
             V.frisk(r)
         end, { disabled = not s.driver_out, badge = if r.frisked then "Done" elseif not s.driver_out then "Order out first" else nil }),
-        act("Search the vehicle", function()
-            r.searched = true
-            local c = r.contraband
-            V.result("SEARCH", if c ~= nil then "You found " .. c.text .. " in the car." else "Nothing illegal in the car.")
-        end, done(r.searched)),
         act("Order out of the vehicle", function()
             if V.type_stays_in(s) then
                 V.result("TRAFFIC STOP", r.name .. " refuses to get out. Damage the car or cuff them.")
@@ -2235,6 +1592,9 @@ function V.stop_rows(s: Stop, questions: any, tickets: any): { any }
             V.order_out(s)
             V.result("TRAFFIC STOP", r.name .. " steps out of the car.")
         end, { disabled = s.driver_out, badge = if s.driver_out then "Done" else nil }),
+        act(V.follow_label(s), function()
+            V.follow_toggle(s)
+        end, { disabled = not s.driver_out }),
         UI.action(if s.ticketed then "Done, let them go" else "Let them go", function()
             V.close_stop_page()
             if stop == s then
@@ -2329,6 +1689,7 @@ end
 
 -- Patrol HUD, messages and screen markers (drawn by the UI kit): lib/leonida_patrol_hud.luau
 require("leonida_patrol_device")({ C = C, V = V, log = log }) -- which hints: pad or keyboard
+require("leonida_patrol_ownui")({ V = V, log = log })
 require("leonida_patrol_hud")({ C = C, V = V, log = log, toasts = toasts, clock_s = function() return clock_s end, show_hud = function() return show_hud end, icon_draws = function() return icon_draws end })
 
 
@@ -2563,7 +1924,7 @@ local function begin_stop(kind: any, veh: string, drv: string, stage: string)
     local blip = follow_blip(veh, C.COLOR_RED, "suspect")
     stop = {
         kind = kind, stage = stage, vehicle = veh, driver = drv,
-        record = make_record(kind), blip = blip, prompt = nil,
+        record = V.make_record(kind), blip = blip, prompt = nil,
         timer = 0, lost_timer = 0, boxed_timer = 0, driver_out = false,
         ai_ok = false, ai_timer = 0, held = false,
         mood = V.roll_mood(kind), mood_done = false, stall_tries = 0,
@@ -2646,17 +2007,17 @@ local function self_initiated_stop(me: string)
         try_pull_over(me)
         return
     end
-    if (search ~= nil or V.sp ~= nil) then
+    if (V.search ~= nil or V.sp ~= nil) then
         return -- a search is already running
     end
-    if not start_search(me, "ahead", C.SELF_STOP) then
+    if not V.start_search(me, "ahead", C.SELF_STOP) then
         hint("TRAFFIC STOP", "Traffic stops are unavailable right now.", 4)
     end
 end
 
 local function accept_offer(me: string)
     local kind = offer
-    if kind == nil or (search ~= nil or V.sp ~= nil) then
+    if kind == nil or (V.search ~= nil or V.sp ~= nil) then
         return
     end
     offer = nil
@@ -2802,7 +2163,7 @@ function V.cancel_respond(why: string?)
     if r == nil then
         return
     end
-    remove_blip(r.blip)
+    V.remove_blip(r.blip)
     V.respond = nil
     V.clear_route()
     if why ~= nil then
@@ -2826,7 +2187,7 @@ function V.update_respond(me: string, dt: number)
     end
     -- a call on foot: the person is made at the place while the officer is still on the way, and waits there. Cars are
     -- only made on arrival, on a road: the place itself is inside a building
-    if r.kind.on_foot and not r.kind.scene and not r.pre and V.sp == nil and search == nil and V.spawn_suspect ~= nil
+    if r.kind.on_foot and not r.kind.scene and not r.pre and V.sp == nil and V.search == nil and V.spawn_suspect ~= nil
         and V.place_dist(me, r.place) <= C.SPAWN_PREP_M then
         r.pre = true
         V.spawn_suspect(me, r.kind, r.place, true)
@@ -2834,7 +2195,7 @@ function V.update_respond(me: string, dt: number)
     if V.snap_pre ~= nil then
         V.snap_pre(me)
     end
-    if (search ~= nil or V.sp ~= nil) or V.place_dist(me, r.place) > (if r.kind.on_foot then C.CALL_ARRIVE_FOOT_M else C.CALL_ARRIVE_M) then
+    if (V.search ~= nil or V.sp ~= nil) or V.place_dist(me, r.place) > (if r.kind.on_foot then C.CALL_ARRIVE_FOOT_M else C.CALL_ARRIVE_M) then
         return
     end
     V.cancel_respond(nil)
@@ -2869,24 +2230,24 @@ end
 
 -- called every tick: finishes a running search and starts the stop
 local function update_search(me: string)
-    if search == nil or not step_search(me) then
+    if V.search == nil or not V.step_search(me) then
         return
     end
-    local s = search :: Search
+    local s = V.search :: any
     log(string.format("search %s flags %s: %d hits, %d people, %d in cars, %d drivers, suspect %s",
-        s.mode, tflags_text(s.flags), s.hits, s.people, s.in_cars, s.drivers, if s.best_veh ~= nil then "yes" else "no"))
+        s.mode, V.tflags_text(s.flags), s.hits, s.people, s.in_cars, s.drivers, if s.best_veh ~= nil then "yes" else "no"))
     -- nobody found with these flags: try the next set (until one has worked once)
     if s.best_veh == nil and not V.traffic_flags_known and s.probe < 31 then
         s.probe += 1
-        s.flags = mask_flags(s.probe)
+        s.flags = V.mask_flags(s.probe)
         s.index, s.hits, s.people, s.in_cars, s.drivers, s.seen = 1, 0, 0, 0, 0, {}
         return
     end
-    search = nil
+    V.search = nil
     if s.best_veh ~= nil and not V.traffic_flags_known then
         V.traffic_flags, V.traffic_flags_known = s.flags, true
         vise.storage.set("traffic_ped_flags", s.flags)
-        log("traffic search: using flags " .. tflags_text(s.flags) .. " from now on")
+        log("traffic search: using flags " .. V.tflags_text(s.flags) .. " from now on")
     end
     local veh, drv = s.best_veh, s.best_drv
     if s.mode == "ahead" then
@@ -2931,7 +2292,7 @@ function V.hunt_old(me: string, kind: any, place: any?): boolean
     if kind.on_foot then
         return V.find_foot_suspect(me, kind, place) or (place ~= nil and V.find_foot_suspect(me, kind))
     end
-    return start_search(me, "callout", kind)
+    return V.start_search(me, "callout", kind)
 end
 
 -- Calls on foot: lib/leonida_patrol_foot.luau
@@ -2945,7 +2306,7 @@ require("leonida_patrol_foot")({ C = C, V = V, GameUI = GameUI, log = log, hint 
 -- Own suspects: lib/leonida_patrol_suspect.luau (car_spot fix 2026-12-17; street level for people, officer cap logged)
 require("leonida_patrol_suspect")({ C = C, V = V, log = log, call = call, pos = pos, valid = valid, vehicle_of = vehicle_of,
     driver_of = driver_of, dist_between = dist_between, is_dead = is_dead, rand = rand, pick = pick,
-    nearby_vehicles = nearby_vehicles, speed = speed,
+    nearby_vehicles = V.nearby_vehicles, speed = speed,
     found = function(me: string, kind: any, veh: string, drv: string) V.suspect_found(me, kind, veh, drv) end,
     fallback = function(me: string, kind: any, place: any?): boolean return V.hunt_old(me, kind, place) end,
     fail_call = function()
@@ -2967,272 +2328,8 @@ require("leonida_patrol_lights")(lights_mod)
 local toggle_emergency = lights_mod.toggle_emergency
 
 
--- ---------------------------------------------------------------------------
--- EXPERIMENTAL: become an officer standing at the station
--- ---------------------------------------------------------------------------
-
--- On going on duty the player takes over the nearest police officer on foot
--- (PLAYER::_CHANGE_PLAYER_TO_PED, the call VISE's protagonist_switcher example
--- makes: "i32,h,b,b,b->b", 0, ped, false, false, false). Jason is made a
--- mission entity so the game keeps him, and on going off duty (or when the
--- script unloads) the player switches back to him.
--- Not verified for 1.0.2.1: PED::GET_CLOSEST_PED's arguments (research note
--- "v3,f32,b,b,u64,b,b,b,b->b"; the u64 is taken as the out-pointer for the
--- ped) and PED::_IS_PED_A_COP ("h->b"). Off by default; F4 menu toggle.
-V.morph_enabled = vise.storage.get("morph_on_duty") == true
-V.morph_broken = false -- set once a call errors; the feature then stays off
-V.story_ped = nil -- the character the player was before the morph
-V.post_morph_timer = -1.0 -- seconds until the new body gets the duty kit
-V.closest_buf = buffer.create(16)
-
--- GET_CLOSEST_PED's last argument is most likely the ped type filter (as in
--- earlier games: -1 any, 6 cop), not a bool; passing false (0) asked for player
--- types only. We try the cop type, then any type, and log what each returns.
-C.PED_TYPE_VARIANTS = { 6, -1 }
-C.COP_GROUP = vise.joaat("COP")
-
--- GET_CLOSEST_PED's five bool flags are not documented. The first set found
--- walking officers but not officers busy in a scenario (phone, notepad), so a
--- failed search tries every combination once and remembers the one that finds
--- an officer (storage "closest_ped_flags").
-type PedFlags = { boolean }
-C.DEFAULT_PED_FLAGS = { true, false, false, false, true } -- "10001": found 7 people in game; "11010" found only the player
-V.saved_flags = vise.storage.get("closest_ped_flags")
-V.ped_flags = C.DEFAULT_PED_FLAGS
-if type(V.saved_flags) == "table" and #V.saved_flags == 5 then
-    V.ped_flags = V.saved_flags :: any
-end
-
-local function flags_text(f: PedFlags): string
-    local t = {}
-    for _, v in f do
-        table.insert(t, if v then "1" else "0")
-    end
-    return table.concat(t)
-end
-
-local function closest_ped_at(x: number, y: number, z: number, radius: number, ped_type: number, flags: PedFlags?): string?
-    local f = flags or V.ped_flags
-    buffer.fill(V.closest_buf, 0, 0)
-    local ok, found = pcall(vise.native.call, "PED::GET_CLOSEST_PED", "v3,f32,b,b,buf,b,b,b,i32->b",
-        x, y, z, radius, f[1], f[2], V.closest_buf, f[3], f[4], f[5], ped_type)
-    if not ok then
-        V.morph_broken = true
-        log("morph: GET_CLOSEST_PED failed, morph off for this session: " .. tostring(found))
-        return nil
-    end
-    if found ~= true then
-        return nil
-    end
-    local h = buffer.readstring(V.closest_buf, 0, 16)
-    return if valid(h) then h else nil
-end
-
--- is this ped police? asks the game two ways and logs both
-local function is_cop(ped: string): boolean
-    local ok_c, cop = pcall(vise.native.call, "PED::_IS_PED_A_COP", "h->b", ped)
-    local ok_g, group = pcall(vise.native.call, "PED::GET_PED_RELATIONSHIP_GROUP_HASH", "h->i32", ped)
-    local ok_m, model = pcall(vise.native.call, "ENTITY::GET_ENTITY_MODEL", "h->u64", ped)
-    local group_u32 = if ok_g and type(group) == "number" then group % 0x100000000 else -1
-    log(string.format("morph: ped model %s, is_cop %s, group 0x%08X (COP is 0x%08X)",
-        if ok_m then tostring(model) else "?", if ok_c then tostring(cop) else "error",
-        group_u32, C.COP_GROUP % 0x100000000))
-    return (ok_c and cop == true) or group_u32 == C.COP_GROUP % 0x100000000
-end
-
--- the nearest officer on foot within about 50 m
-local function officer_spots(rings: { number }): { { number } }
-    -- GET_CLOSEST_PED gives one ped per query, and near the player that ped is
-    -- the player. So every query circle sits on a ring around the player and is
-    -- smaller than the ring: the player is never inside it.
-    local spots = {}
-    for _, ring in rings do
-        local rr = math.max(1.5, ring * 0.45)
-        local n = math.max(6, math.ceil(2 * math.pi * ring / (1.6 * rr)))
-        for i = 0, n - 1 do
-            local a = (i + 0.5 * (ring % 2)) / n * math.pi * 2
-            table.insert(spots, { math.cos(a) * ring, math.sin(a) * ring, rr })
-        end
-    end
-    return spots
-end
-
--- one pass over the spots; returns the nearest officer, people seen, hits
-local function scan_officers(me: string, px: number, py: number, pz: number, spots: { { number } },
-    ped_type: number, flags: PedFlags, seen: { [string]: boolean }, quiet: boolean): (string?, number, number)
-    local best, best_d = nil, math.huge
-    local people, hits = 0, 0
-    for _, spot in spots do
-        local ped = closest_ped_at(px + spot[1], py + spot[2], pz, spot[3], ped_type, flags)
-        if V.morph_broken then
-            return nil, people, hits
-        end
-        if ped ~= nil then
-            hits += 1
-        end
-        if ped ~= nil and ped ~= me and dist_between(me, ped) > 1.0 then
-            if not seen[ped] then
-                seen[ped] = true
-                people += 1
-                if not is_dead(ped) and vehicle_of(ped) == nil and (if quiet then is_cop_quiet(ped) else is_cop(ped)) then
-                    local d = dist_between(me, ped)
-                    if d < best_d then
-                        best, best_d = ped, d
-                    end
-                end
-            end
-        end
-    end
-    return best, people, hits
-end
-
--- the nearest officer on foot within about 50 m
-local function find_officer(me: string): string?
-    local px, py, pz = pos(me)
-    if px == nil then
-        return nil
-    end
-    local x, y, z = px :: number, py :: number, pz :: number
-    local spots = officer_spots({ 3.5, 7, 11, 16, 22, 30, 40, 50 })
-    local seen: { [string]: boolean } = {}
-    for _, ped_type in C.PED_TYPE_VARIANTS do
-        local best, people, hits = scan_officers(me, x, y, z, spots, ped_type, V.ped_flags, seen, false)
-        log(string.format("morph: flags %s type %d -> %d hits, %d people", flags_text(V.ped_flags), ped_type, hits, people))
-        if best ~= nil then
-            return best
-        end
-        if V.morph_broken then
-            return nil
-        end
-    end
-    -- nothing: try every flag combination close by and keep the one that works
-    local near = officer_spots({ 3.5, 7, 11 })
-    for mask = 0, 31 do
-        local f: PedFlags = {}
-        for bit = 0, 4 do
-            table.insert(f, (mask // (2 ^ bit)) % 2 == 1)
-        end
-        local best, people, hits = scan_officers(me, x, y, z, near, -1, f, {}, true)
-        if V.morph_broken then
-            return nil
-        end
-        if hits > 0 then
-            log(string.format("morph: flags %s -> %d hits, %d people, officer %s", flags_text(f), hits, people,
-                if best ~= nil then "yes" else "no"))
-        end
-        if best ~= nil then
-            V.ped_flags = f
-            vise.storage.set("closest_ped_flags", f)
-            log("morph: using flags " .. flags_text(f) .. " from now on")
-            return best
-        end
-    end
-    log("morph: no flag combination found an officer")
-    return nil
-end
-
-local function switch_player_to(ped: string): boolean
-    local ok, swapped = pcall(vise.native.call, "PLAYER::_CHANGE_PLAYER_TO_PED", "i32,h,b,b,b->b", 0, ped, false, false, false)
-    log("morph: switch " .. (if ok then tostring(swapped) else "error " .. tostring(swapped)))
-    if not ok then
-        V.morph_broken = true
-    end
-    return ok and swapped == true
-end
-
--- returns true when the player is now the officer
-local function become_officer(me: string): boolean
-    if not V.morph_enabled or V.morph_broken or V.story_ped ~= nil or V.resuming then
-        return false
-    end
-    local cop = find_officer(me)
-    if cop == nil then
-        hint("PATROL", "No officer on foot within 50 m to take over. You stay yourself.", 5)
-        return false
-    end
-    -- keep both bodies: the game must not clean up Jason while we are the officer
-    call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", me, true, true)
-    call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", cop, true, true)
-    if not switch_player_to(cop) then
-        hint("PATROL", "The game refused the switch. You stay yourself.", 5)
-        return false
-    end
-    V.story_ped = me
-    V.post_morph_timer = 0.5 -- do not touch the new body on the switch tick
-    hint("PATROL", "You are now the officer. Do not save the game until you go off duty.", 8)
-    return true
-end
-
--- While the player is the officer the game parks the left-behind story
--- character in a safehouse (the motel). So before switching back we bring him
--- to the officer's spot, wait a few ticks (as vise-menu does: 3), then switch.
-V.return_ped = nil
-V.return_ticks = 0
-
-local function bring_story_character(back: string, me: string)
-    local x, y, z = pos(me)
-    if x == nil then
-        return
-    end
-    local ok_h, hdg = call("ENTITY::GET_ENTITY_HEADING", "h->f32", me)
-    call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", back, false)
-    call("ENTITY::SET_ENTITY_VISIBLE", "h,b->", back, true)
-    call("ENTITY::SET_ENTITY_COLLISION", "h,b,b,b->", back, true, true, false)
-    call("TASK::CLEAR_PED_TASKS_IMMEDIATELY", "h,b,b->", back, false, false)
-    call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", "h,v3,b,b,b,f32->", back, x, y, (z :: number) + 0.05, false, false, false, 0.0)
-    if ok_h and type(hdg) == "number" then
-        call("ENTITY::SET_ENTITY_HEADING", "h,f32->", back, hdg)
-    end
-    log(string.format("morph: brought the story character to (%.1f, %.1f)", x :: number, y :: number))
-end
-
--- back to the story character. `now` = this tick (script unload), else in 3 ticks
-local function become_story_character(now: boolean?)
-    local back = V.story_ped
-    if back == nil then
-        return
-    end
-    V.story_ped = nil
-    V.post_morph_timer = -1
-    if not valid(back) then
-        log("morph: the story character is gone; staying as the officer")
-        hint("PATROL", "Could not find your character to switch back to. Reload your last save.", 10)
-        return
-    end
-    local me = player_ped()
-    if me ~= nil then
-        bring_story_character(back, me)
-    end
-    if now then
-        if not switch_player_to(back) then
-            hint("PATROL", "Switching back failed. Reload your last save before saving.", 10)
-        end
-        return
-    end
-    V.return_ped = back
-    V.return_ticks = 3
-end
-
--- runs every tick: finishes a delayed switch back
-local function update_return()
-    if V.return_ped == nil then
-        return
-    end
-    V.return_ticks -= 1
-    if V.return_ticks > 0 then
-        return
-    end
-    local back = V.return_ped :: string
-    V.return_ped = nil
-    if not valid(back) or not switch_player_to(back) then
-        hint("PATROL", "Switching back failed. Reload your last save before saving.", 10)
-        return
-    end
-    -- the story character was flagged on the way in; off duty he is a normal target again
-    if not on_duty then
-        call("PLAYER::SET_POLICE_IGNORE_PLAYER", "h,b->", back, false)
-    end
-end
+-- Becoming an officer at the station: lib/leonida_patrol_officer.luau
+require("leonida_patrol_officer")({ C = C, V = V, call = call, dist_between = dist_between, hint = hint, is_cop_quiet = is_cop_quiet, is_dead = is_dead, log = log, on_duty = function() return on_duty end, player_ped = player_ped, pos = pos, valid = valid, vehicle_of = vehicle_of })
 
 -- ---------------------------------------------------------------------------
 -- Duty
@@ -3253,7 +2350,7 @@ end
 -- Locker room (gear for duty pay, patrol car): lib/leonida_patrol_locker.luau.
 require("leonida_patrol_locker")({ C = C, V = V, GameUI = GameUI, log = log, hint = hint, call = call, pos = pos,
     valid = valid, driver_of = driver_of, dist_between = dist_between, vehicle_of = vehicle_of,
-    nearby_vehicles = nearby_vehicles, go_off_duty = function() want_duty = true end,
+    nearby_vehicles = V.nearby_vehicles, go_off_duty = function() want_duty = true end,
     get_xp = function() return xp end })
 
 -- Weapon parts and the Modify panel: lib/leonida_patrol_modify.luau
@@ -3262,7 +2359,7 @@ require("leonida_patrol_modify")({ C = C, V = V, log = log, hint = hint, call = 
     screen = function() return screen_w, screen_h end })
 
 -- Uniform on duty and the police settings (ignore flags): lib/leonida_patrol_uniform.luau (Highway Patrol added)
-require("leonida_patrol_uniform")({ C = C, V = V, log = log, call = call, dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, is_cop_quiet = is_cop_quiet, hint = hint, find_officer = find_officer, on_duty = function() return on_duty end })
+require("leonida_patrol_uniform")({ C = C, V = V, log = log, call = call, dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, is_cop_quiet = is_cop_quiet, hint = hint, find_officer = V.find_officer, on_duty = function() return on_duty end })
 
 
 local function set_duty(me: string, on: boolean)
@@ -3277,7 +2374,7 @@ local function set_duty(me: string, on: boolean)
     V.note("duty", on)
     V.stamp_session()
     if on then
-        if become_officer(me) then
+        if V.become_officer(me) then
             -- the rest of the kit goes onto the new body a few ticks later
             call("PLAYER::SET_MAX_WANTED_LEVEL", "i32->", 0)
         end
@@ -3301,7 +2398,7 @@ local function set_duty(me: string, on: boolean)
         V.close_showroom(false)
         V.release_partner(if V.partner ~= nil then (V.partner :: any).name .. " goes back to their beat." else nil)
         V.forget_cop_near()
-        become_story_character()
+        V.become_story_character()
         local now = player_ped()
         if now ~= nil then
             me = now
@@ -3348,7 +2445,7 @@ local function set_duty(me: string, on: boolean)
         end
         prisoners = {}
         offer = nil
-        search = nil
+        V.search = nil
         V.say({ "j_off_duty", "off_duty" })
         banner("OFF DUTY", "Shift over. Good work out there.", 2)
     end
@@ -3415,10 +2512,10 @@ local function add_station(me: string, kind: string)
     end
     local s = { x = x :: number, y = y :: number, z = z :: number, kind = kind }
     table.insert(stations, s)
-    save_stations()
-    set_station_labels()
-    refresh_station_blips()
-    hint("PATROL", station_name(s) .. " added. Start shifts and book prisoners here.", 6)
+    V.save_stations()
+    V.set_station_labels()
+    V.refresh_station_blips()
+    hint("PATROL", V.station_name(s) .. " added. Start shifts and book prisoners here.", 6)
 end
 
 local function remove_nearest_station(me: string)
@@ -3431,10 +2528,10 @@ local function remove_nearest_station(me: string)
     if s.builtin ~= nil then
         hidden_builtins[s.builtin :: string] = true
     end
-    save_stations()
-    set_station_labels()
-    refresh_station_blips()
-    hint("PATROL", station_name(s) .. " removed.", 4)
+    V.save_stations()
+    V.set_station_labels()
+    V.refresh_station_blips()
+    hint("PATROL", V.station_name(s) .. " removed.", 4)
 end
 
 -- ---------------------------------------------------------------------------
@@ -3601,9 +2698,9 @@ local function update_station_prompts(me: string)
     for i, s in stations do
         local p = station_prompts[i]
         local d = dist(x :: number, y :: number, z :: number, s.x, s.y, s.z)
-        if d < 60 and V.panel == nil then -- no prompt over an open panel
+        if d < 60 and V.panel == nil and V.bk == nil then -- no prompt over an open panel or the backup menu
             if type(p) ~= "table" or not p:exists() then
-                remove_prompt(p)
+                V.remove_prompt(p)
                 station_prompts[i] = GameUI.prompt_at(s.x, s.y, s.z, text, function()
                     if on_duty then
                         V.want_locker = true
@@ -3617,7 +2714,7 @@ local function update_station_prompts(me: string)
                 end)
             end
         elseif p ~= nil then
-            remove_prompt(p)
+            V.remove_prompt(p)
             station_prompts[i] = nil
         end
     end
@@ -3632,6 +2729,13 @@ V.screen_check_t = 0.0
 V.screen_from = ""
 -- Auto: the size of the overlay window (vise.ui.viewport_size) is what icons are drawn in. The game's own number is a
 -- render target (3840x2160 on LarpCity and VODKA) and put icons 1.5x too far right/down on a 2560x1440 screen (2026-12-14).
+vise.events.on("lp.rs.screen", function(size: any)
+    local w, h = string.match(tostring(size), "^(%d+)x(%d+)$")
+    if w ~= nil then
+        V.win_w, V.win_h = tonumber(w), tonumber(h)
+    end
+end)
+
 local function read_screen_size()
     local bw, bh = buffer.create(8), buffer.create(8)
     local ok, err = pcall(vise.native.call, "GRAPHICS::GET_ACTUAL_SCREEN_RESOLUTION", "buf,buf->", bw, bh)
@@ -3643,6 +2747,8 @@ local function read_screen_size()
         screen_w, screen_h, from = preset.w, preset.h, "preset"
     elseif okv and type(vw) == "number" and type(vh) == "number" and vw >= 320 and vh >= 200 and vw <= 16384 and vh <= 16384 then
         screen_w, screen_h, from = vw, vh, "overlay window"
+    elseif V.win_w ~= nil then
+        screen_w, screen_h, from = V.win_w, V.win_h, "window"
     elseif ok and w >= 320 and h >= 200 and w <= 16384 and h <= 16384 then
         screen_w, screen_h, from = w, h, "game"
     end
@@ -3746,7 +2852,7 @@ local function update_police_cars(me: string, dt: number)
     end
     V.unlock_accum = 0
     local _, station_d = nearest_station(me)
-    for _, veh in nearby_vehicles(me) do
+    for _, veh in V.nearby_vehicles(me) do
         local ok_m, model = call("ENTITY::GET_ENTITY_MODEL", "h->u64", veh)
         if ok_m and type(model) == "string" then
             local drv = driver_of(veh)
@@ -3804,7 +2910,7 @@ local function update_targets(me: string, dt: number)
             if foot ~= (st.blip_foot == true) then
                 local id = follow_blip(h, C.COLOR_RED, if foot then "suspect_foot" else "suspect")
                 if id ~= nil then
-                    remove_blip(st.blip)
+                    V.remove_blip(st.blip)
                     st.blip, st.blip_foot = id, foot
                 end
             end
@@ -3920,7 +3026,7 @@ function V.flee_brake(s: Stop, me: string, v: number, dt: number): boolean
         if x ~= nil and ok and type(fx) == "number" and type(fy) == "number" then
             local look = v * 2 + 10
             -- the driver's and the officer's lists: either one alone may miss a car
-            for _, list in { nearby_vehicles(s.driver), nearby_vehicles(me) } do
+            for _, list in { V.nearby_vehicles(s.driver), V.nearby_vehicles(me) } do
                 for _, o in list do
                     local ox, oy, oz = pos(o)
                     if o ~= s.vehicle and ox ~= nil then
@@ -4148,7 +3254,7 @@ local function update_stop(me: string, dt: number)
     elseif s.stage == "stopped" and s.mood == "flee_late" and not s.mood_done and not s.driver_out and not s.foot and not s.cuffed
         and not V.talk_open and vehicle_of(me) == nil and d <= C.FLOOR_IT_M then
         s.mood_done = true
-        remove_prompt(s.prompt)
+        V.remove_prompt(s.prompt)
         s.prompt = nil
         release_vehicle(s.vehicle)
         hint("PURSUIT", "The driver floors it!", 5)
@@ -4169,18 +3275,34 @@ local function update_stop(me: string, dt: number)
                 V.order_out(s)
             end
         end
-        -- TALK as the game's own prompt over the driver. No GameUI.group: polling a group costs 5-10 ms every tick.
-        local p = s.prompt
-        V.talk_wait = math.max(0, (V.talk_wait or 0) - dt)
-        if V.talk_open or (V.threat ~= nil and V.threat.said and V.threat.lost < 0.3) or vehicle_of(me) ~= nil or not valid(s.driver) or dist_between(me, s.driver) > C.TALK_M then
-            remove_prompt(p)
-            s.prompt = false
-        elseif V.talk_wait == 0 and (type(p) ~= "table" or not p:exists()) then
-            remove_prompt(p)
-            s.prompt = GameUI.prompt_on(s.driver, "TALK", { x = 0, y = 0, z = 1 }, open_talk_menu) or false
-            if s.prompt == false then
-                V.talk_wait = 1.5
+        -- TALK sits in the game's group bottom right (lib/leonida_patrol_command.luau): gone while you aim
+        V.remove_prompt(s.prompt)
+        s.prompt = false
+        -- one row bottom right: Talk right next to the person, else Search vehicle at the car (driver out)
+        V.search_tick(s, me, dt, d)
+        V.follow_tick(s, me, dt)
+        local busy = V.talk_open or (V.threat ~= nil and V.threat.said and V.threat.lost < 0.3) or vehicle_of(me) ~= nil
+            or (V.searching ~= nil and V.searching.s == s)
+        local d_drv = if valid(s.driver) then dist_between(me, s.driver) else math.huge
+        local at_car = not s.foot and not s.record.searched and d <= C.SEARCH_CAR_M and vehicle_of(s.driver) ~= s.vehicle
+        local area, door = nil :: string?, 0
+        if at_car and d_drv > C.TALK_M then
+            area, door = V.search_area(s, me)
+            local r: any = s.record
+            if area ~= nil and r.areas ~= nil and r.areas[area] then
+                area = nil -- done: walk on to the next part
             end
+        end
+        if area ~= nil then
+            V.talk_label = "Search " .. C.SEARCH_AREAS[area].name
+            V.open_talk = function()
+                V.search_vehicle(s, me, area :: string, door)
+            end
+            V.talk_stop = not busy
+        else
+            V.talk_label = "Talk"
+            V.open_talk = open_talk_menu
+            V.talk_stop = not busy and d_drv <= C.TALK_M
         end
     end
 end
@@ -4191,7 +3313,125 @@ local function seat_free(veh: string, seat: number): boolean
 end
 
 C.SEATS = { 1, 2, 0 }
-C.TALK_M = 3
+C.TALK_M = 1.8 -- short, so a person next to the car does not hide "Search vehicle"
+C.SEARCH_CAR_M = 4 -- from the middle of the car
+
+C.SEARCH_S = 6
+C.SEARCH_SCENARIO = 0xA23C560A -- vehicle scenario (user pick; TASK_START_SCENARIO_IN_PLACE_HASH as in VISE npc_director)
+
+-- four places to search; what is hidden sits in one of them (rarely at the driver's seat)
+C.SEARCH_AREAS = {
+    driver = { name = "driver side", weight = 15 },
+    passenger = { name = "passenger side", weight = 20 },
+    rear = { name = "rear seats", weight = 30 },
+    trunk = { name = "trunk", weight = 35 },
+}
+C.SEARCH_ORDER = { "driver", "passenger", "rear", "trunk" }
+
+-- the part of the car the player stands at, and its door
+function V.search_area(s: Stop, me: string): (string?, number)
+    local x, y = pos(me)
+    local cx, cy = pos(s.vehicle)
+    local ok, fx, fy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", s.vehicle)
+    if x == nil or cx == nil or not ok or type(fx) ~= "number" or type(fy) ~= "number" then
+        return nil, 0
+    end
+    local dx, dy = (x :: number) - (cx :: number), (y :: number) - (cy :: number)
+    local ahead, right = dx * fx + dy * fy, dx * fy - dy * fx
+    if ahead < -1.7 then
+        return "trunk", 5
+    elseif ahead < -0.35 then
+        return "rear", if right < 0 then 2 else 3
+    end
+    if right < 0 then
+        return "driver", 0
+    end
+    return "passenger", 1
+end
+
+local function hiding_spot(r: any): string
+    if r.spot == nil then
+        local roll = rand() * 100
+        for _, key in C.SEARCH_ORDER do
+            roll -= C.SEARCH_AREAS[key].weight
+            r.spot = key
+            if roll <= 0 then
+                break
+            end
+        end
+    end
+    return r.spot
+end
+
+function V.search_vehicle(s: Stop, me: string, area: string, door: number)
+    local x, y = pos(me)
+    local cx, cy = pos(s.vehicle)
+    if x ~= nil and cx ~= nil then
+        call("ENTITY::SET_ENTITY_HEADING", "h,f32->", me, math.deg(math.atan2(-((cx :: number) - (x :: number)), (cy :: number) - (y :: number))))
+    end
+    call("VEHICLE::SET_VEHICLE_DOOR_OPEN", "h,i32,b,b->", s.vehicle, door, false, false) -- stays open
+    V.ai("search", "TASK::TASK_START_SCENARIO_IN_PLACE_HASH", "h,u32,i32,b,u32,f32,b->", me, C.SEARCH_SCENARIO,
+        C.SEARCH_S * 1000, true, 0, 0.0, false)
+    V.searching = { s = s, left = C.SEARCH_S, area = area }
+    hint("SEARCH", "Searching the " .. C.SEARCH_AREAS[area].name .. " ...", C.SEARCH_S)
+end
+
+-- result after the animation; walking off (tasks broken) ends it without one
+function V.search_tick(s: Stop, me: string, dt: number, d: number)
+    local job = V.searching
+    if job == nil or job.s ~= s then
+        return
+    end
+    job.left -= dt
+    if job.left > 0 and d <= C.SEARCH_CAR_M + 3 then
+        return
+    end
+    V.searching = nil
+    call("TASK::CLEAR_PED_TASKS", "h,b->", me, true)
+    if job.left <= 0 then
+        local r: any = s.record
+        local c = r.contraband
+        r.areas = r.areas or {}
+        r.areas[job.area] = true
+        local name = C.SEARCH_AREAS[job.area].name
+        if c ~= nil and hiding_spot(r) == job.area then
+            r.searched = true
+            hint("SEARCH", "You found " .. c.text .. " (" .. name .. ").", 8)
+            return
+        end
+        local left: { string } = {}
+        for _, key in C.SEARCH_ORDER do
+            if not r.areas[key] then
+                table.insert(left, C.SEARCH_AREAS[key].name)
+            end
+        end
+        if #left == 0 then
+            r.searched = true
+            hint("SEARCH", "Nothing illegal in the car.", 6)
+        else
+            hint("SEARCH", "Nothing at the " .. name .. ". Not searched yet: " .. table.concat(left, ", ") .. ".", 8)
+        end
+    end
+end
+
+-- a tow truck takes the stopped driver's car: the stop goes on with the person alone
+function V.detach_car(car: string)
+    local s = stop
+    if s == nil or s.foot or s.vehicle ~= car or not valid(s.driver) or is_dead(s.driver) then
+        return
+    end
+    if V.stop_page ~= nil then
+        V.close_stop_page()
+    end
+    if vehicle_of(s.driver) == car then
+        call("PED::_WARP_PED_OUT_OF_VEHICLE", "h->", s.driver)
+        call("TASK::CLEAR_PED_TASKS_IMMEDIATELY", "h,b,b->", s.driver, false, false)
+        V.keep_driver(s.driver, true)
+    end
+    s.foot, s.vehicle, s.stage, s.timer = true, s.driver, "stopped", 0
+    s.driver_out, s.leaving, s.ai_ok, s.pull = true, nil, false, nil
+    log("stop: the car was towed, going on with the person")
+end
 
 C.BOOK_AT_DOOR_M = 8 -- prisoner this close to the station point = booked
 C.ESCORT_MAX_S = 60 -- booked anyway after this long at the station
@@ -4217,7 +3457,7 @@ local function update_prisoners(me: string, dt: number)
             V.use_of_force(me, "custody", nil)
         end
         if not alive then
-            remove_blip(p.blip)
+            V.remove_blip(p.blip)
             done = true
         else
             p.timer += dt
@@ -4368,36 +3608,36 @@ local function call_transport()
 end
 
 -- Patrol partner: talk to officers, ride together: lib/leonida_patrol_partner.luau
-require("leonida_patrol_partner")({ C = C, V = V, GameUI = GameUI, pick = pick, log = log, call = call, valid = valid, handle_buf = handle_buf, pos = pos, dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, is_cop_quiet = is_cop_quiet, hint = hint, follow_blip = follow_blip, remove_blip = remove_blip, remove_prompt = remove_prompt, task_call = task_call, officer_spots = officer_spots, scan_officers = scan_officers, seat_free = seat_free, stop = function() return stop end })
+require("leonida_patrol_partner")({ C = C, V = V, GameUI = GameUI, pick = pick, log = log, call = call, valid = valid, handle_buf = handle_buf, pos = pos, dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, is_cop_quiet = is_cop_quiet, hint = hint, follow_blip = follow_blip, remove_blip = V.remove_blip, remove_prompt = V.remove_prompt, task_call = task_call, officer_spots = V.officer_spots, scan_officers = V.scan_officers, seat_free = seat_free, stop = function() return stop end })
 
 -- Backup unit and radio traffic: lib/leonida_patrol_backup.luau
 -- 2026-12-17: backup tasks, two pursuit units, transport officer, lane at any standing car, backup siren ; 2026-12-19: group, yield and shop dressing run in the Rust plugin; showroom without the part scan; measurement off ; 2026-12-19: backup driving runs in the Rust plugin ; measurement on again, into vise.log, GameUI parts timed; no native prompt groups (frame drops); command line stays beside document cards; lights without a hidden driver (test); command group back bottom right; command group removed again (lag); command group back, never polled; voice through the Rust plugin, group kept after a press (modules reload only when this file changes)
 require("leonida_patrol_backup")({ C = C, V = V, log = log, hint = hint, call = call, pos = pos, valid = valid,
     dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, handle_buf = handle_buf,
-    follow_blip = follow_blip, remove_blip = remove_blip, driver_of = driver_of, rand = rand, pick = pick,
-    nearby_vehicles = nearby_vehicles, speed = speed, stop = function() return stop end, clock = function() return clock_s end })
+    follow_blip = follow_blip, remove_blip = V.remove_blip, driver_of = driver_of, rand = rand, pick = pick,
+    nearby_vehicles = V.nearby_vehicles, speed = speed, stop = function() return stop end, clock = function() return clock_s end })
 
--- Accident scene, tow truck, ambulance: lib/leonida_patrol_scene.luau
+-- Accident scene, tow truck (Rubble, drives up close) and ambulance: lib/leonida_patrol_scene.luau
 require("leonida_patrol_scene")({ C = C, V = V, GameUI = GameUI, log = log, hint = hint, call = call, pos = pos, valid = valid,
     dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, handle_buf = handle_buf,
-    follow_blip = follow_blip, remove_blip = remove_blip, driver_of = driver_of, rand = rand, pick = pick,
-    add_xp = add_xp, make_record = make_record, is_cop_quiet = is_cop_quiet, nearby_vehicles = nearby_vehicles, speed = speed,
+    follow_blip = follow_blip, remove_blip = V.remove_blip, driver_of = driver_of, rand = rand, pick = pick,
+    add_xp = add_xp, make_record = V.make_record, is_cop_quiet = is_cop_quiet, nearby_vehicles = V.nearby_vehicles, speed = speed,
     stop = function() return stop end })
 
 -- Traffic makes room for the light bar and at a stop: lib/leonida_patrol_yield.luau (cars react staggered, stop at the side)
 require("leonida_patrol_yield")({ C = C, V = V, log = log, call = call, pos = pos, valid = valid, dist_between = dist_between,
     vehicle_of = vehicle_of, driver_of = driver_of, is_dead = is_dead, is_cop_quiet = is_cop_quiet,
-    nearby_vehicles = nearby_vehicles, speed = speed, clock = function() return clock_s end,
+    nearby_vehicles = V.nearby_vehicles, speed = speed, clock = function() return clock_s end,
     stop = function() return stop end, prisoners = function() return prisoners end })
 
 -- Patrol car showroom (camera, browse, buy by rank; car reads spread over ticks by time): lib/leonida_patrol_showroom.luau
 require("leonida_patrol_showroom")({ C = C, V = V, log = log, hint = hint, call = call, pos = pos, valid = valid,
     vehicle_of = vehicle_of, is_dead = is_dead, handle_buf = handle_buf, driver_of = driver_of,
-    nearby_vehicles = nearby_vehicles, xp = function() return xp end, GameUI = GameUI,
+    nearby_vehicles = V.nearby_vehicles, xp = function() return xp end, GameUI = GameUI,
     on_duty = function() return on_duty end })
 -- Police parts and paint of a bought patrol car: lib/leonida_patrol_shop.luau
 require("leonida_patrol_shop")({ C = C, V = V, log = log, hint = hint, call = call, valid = valid, driver_of = driver_of,
-    nearby_vehicles = nearby_vehicles })
+    nearby_vehicles = V.nearby_vehicles })
 
 
 -- Dispatch and officer radio voice clips: lib/leonida_patrol_voice.luau
@@ -4423,7 +3663,7 @@ local function update_dispatch(dt: number)
         end
         return
     end
-    if stop ~= nil or (search ~= nil or V.sp ~= nil) or V.respond ~= nil or V.scene ~= nil or not callouts_enabled then
+    if stop ~= nil or (V.search ~= nil or V.sp ~= nil) or V.respond ~= nil or V.scene ~= nil or not callouts_enabled then
         return
     end
     next_callout -= dt
@@ -4476,7 +3716,7 @@ require("leonida_patrol_armed")({ C = C, V = V, log = log, hint = hint, call = c
 -- Officer in distress (11-99), a random event on duty: lib/leonida_patrol_officerdown.luau
 require("leonida_patrol_officerdown")({ C = C, V = V, log = log, hint = hint, call = call, valid = valid, is_dead = is_dead,
     pos = pos, dist_between = dist_between, rand = rand, add_xp = add_xp,
-    nearby_vehicles = nearby_vehicles, vehicle_of = vehicle_of, pick = pick,
+    nearby_vehicles = V.nearby_vehicles, vehicle_of = vehicle_of, pick = pick,
     stop = function() return stop end, on_duty = function() return on_duty end })
 -- Driver types (how they flee and give up): lib/leonida_patrol_types.luau
 require("leonida_patrol_types")({ C = C, V = V, log = log, hint = hint, call = call, valid = valid, vehicle_of = vehicle_of,
@@ -4490,10 +3730,10 @@ require("leonida_patrol_command")({ C = C, V = V, GameUI = GameUI, log = log, hi
 -- Bridge to our own native plugin (give weapons): lib/leonida_patrol_native.luau
 -- 2026-12-19: teleport can run in the Rust plugin
 require("leonida_patrol_teleport")({ C = C, V = V, log = log, hint = hint, call = call, valid = valid, pos = pos, vehicle_of = vehicle_of,
-    get_stations = function(): { Station } return stations end, station_name = station_name,
+    get_stations = function(): { Station } return stations end, station_name = V.station_name,
     on_duty = function() return on_duty end })
 require("leonida_patrol_modscan")({ C = C, V = V, log = log, hint = hint, pos = pos, handle_buf = handle_buf, call = call, valid = valid, dist_between = dist_between,
-    vehicle_of = vehicle_of, nearby_vehicles = nearby_vehicles })
+    vehicle_of = vehicle_of, nearby_vehicles = V.nearby_vehicles })
 require("leonida_patrol_native")({ C = C, V = V, log = log, hint = hint, call = call, valid = valid, pos = pos, dist_between = dist_between,
     is_cop_quiet = is_cop_quiet, hex = function(h: string): string return V.hex(h) end,
     on_duty = function() return on_duty end })
@@ -4521,10 +3761,10 @@ require("leonida_patrol_intro")({ C = C, V = V, log = log, hint = hint, on_duty 
 -- Patrol radar and random traffic events: lib/leonida_patrol_radar.luau
 require("leonida_patrol_radar")({ C = C, V = V, log = log, hint = hint, call = call, valid = valid, is_dead = is_dead,
     pos = pos, speed = speed, rand_int = rand_int, pick = pick, driver_of = driver_of, vehicle_of = vehicle_of,
-    dist_between = dist_between, follow_blip = follow_blip, move_blip = move_blip, remove_blip = remove_blip,
-    nearby_vehicles = nearby_vehicles, is_cop_quiet = is_cop_quiet, add_xp = add_xp, free = free_vehicle_and_driver,
+    dist_between = dist_between, follow_blip = follow_blip, move_blip = move_blip, remove_blip = V.remove_blip,
+    nearby_vehicles = V.nearby_vehicles, is_cop_quiet = is_cop_quiet, add_xp = add_xp, free = free_vehicle_and_driver,
     on_duty = function() return on_duty end, stop = function() return stop end,
-    search = function() return search end, offer = function() return offer end })
+    search = function() return V.search end, offer = function() return offer end })
 -- released or own values over all of the above
 require("leonida_patrol_settings")({ C = C, V = V, log = log })
 
@@ -4633,7 +3873,7 @@ end
 function V.run_test(me: string)
     local t = V.test
     V.test = nil
-    if stop ~= nil or (search ~= nil or V.sp ~= nil) or V.respond ~= nil or V.scene ~= nil then
+    if stop ~= nil or (V.search ~= nil or V.sp ~= nil) or V.respond ~= nil or V.scene ~= nil then
         hint("TEST", "Finish the current call first (" .. ctl("finish") .. ").", 4)
         return
     end
@@ -4927,7 +4167,7 @@ V.tick_body = function(dt: number)
     if V.key_backup() and on_duty then V.want_backup = true end
     if on_duty and V.bind_hit("gate") then V.gate_toggle = true end -- Hamlet PD gate remote
     -- command button: X on the pad (only while a gun is pointed at somebody), Alt+G on the keyboard
-    if on_duty and V.show == nil and (key_command() or (V.threat ~= nil and not vise.input.pad_is_down("LB")
+    if on_duty and V.show == nil and (key_command() or (V.threat ~= nil and not V.talk_showing and not vise.input.pad_is_down("LB")
             and not vise.input.pad_is_down("RB") and vise.input.pad_just_pressed("X"))) then
         V.want_command = true
     end
@@ -5032,9 +4272,9 @@ V.tick_body = function(dt: number)
         log("first tick: screen size")
         read_screen_size()
         log("first tick: station labels")
-        set_station_labels()
+        V.set_station_labels()
         log("first tick: station blips")
-        refresh_station_blips()
+        V.refresh_station_blips()
         log(string.format("loaded; %d station(s)", #stations))
         if V.same_session() then
             V.resume_duty = V.saved_on_duty
@@ -5069,7 +4309,7 @@ V.tick_body = function(dt: number)
         read_screen_size()
     end
     MT.lap("screens_blips")
-    update_return()
+    V.update_return()
     V.update_shop_place(me, step)
     V.update_places(me)
     V.stamp_timer += step
@@ -5509,7 +4749,7 @@ V.tick_body = function(dt: number)
     blip_check_accum += step
     if blip_check_accum > 10 then
         blip_check_accum = 0
-        check_station_blips()
+        V.check_station_blips()
     end
     MT.lap("blip_check")
     -- every tick, so the icons stay pinned to the stations while the camera turns
@@ -5535,6 +4775,7 @@ vise.on_tick(function(_dt: number)
         return
     end
     local ok_ui, err_ui = pcall(MT.timed, "uikit_draw", V.UI.tick, step)
+    V.ui_flush()
     if not ok_ui then
         log("ui kit tick failed, plain menus from now on: " .. tostring(err_ui))
         V.UI = nil
@@ -5679,8 +4920,8 @@ local function cleanup(reason: string?)
         -- prisoners and the partner as they are; only this version's marks go
         local s = stop
         if s ~= nil then
-            remove_blip(s.blip)
-            remove_prompt(s.prompt)
+            V.remove_blip(s.blip)
+            V.remove_prompt(s.prompt)
             if V.talk_open then
                 GameUI.close_menu()
                 V.talk_open = false
@@ -5688,11 +4929,11 @@ local function cleanup(reason: string?)
             stop = nil
         end
         for _, p in prisoners do
-            remove_blip(p.blip)
+            V.remove_blip(p.blip)
         end
         prisoners = {}
         if V.partner ~= nil then
-            remove_blip((V.partner :: any).blip)
+            V.remove_blip((V.partner :: any).blip)
             V.partner = nil
         end
     else
@@ -5723,13 +4964,13 @@ local function cleanup(reason: string?)
         V.drop_pre_suspect()
     end
     V.forget_cop_near()
-    clear_station_markers()
-    clear_station_labels()
+    V.clear_station_markers()
+    V.clear_station_labels()
     icon_draws = {}
     if V.return_ped ~= nil then
         V.story_ped, V.return_ped = V.return_ped, nil
     end
-    become_story_character(true)
+    V.become_story_character(true)
     local me = player_ped()
     -- on a script reload the new version goes straight back on duty: keep the
     -- police group and the ignore flag, or officers aim at the armed player in
@@ -5797,3 +5038,5 @@ end)
 -- alt = siren only 2026-12-19
 -- reload: COP group gate test removed
 -- 2026-12-20: reload, showroom pool and paint log
+-- reload: modify part ids
+-- reload: 1.1.11

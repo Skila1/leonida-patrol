@@ -38,7 +38,13 @@ return function(M: any)
         return { id = "barrel", text = "BARREL",
             parts = { P("short_barrel", "Standard", nil, stock, "Uses the factory barrel."), ... } }
     end
-    local LIGHT, DOT, HOLO = "Lights up dark areas.", "Adds a single aiming dot.", "Adds a ring reticle."
+    -- front handguard; a front grip needs a rail to sit on
+    local function handguard(stock: number, ...: any): any
+        return { id = "handguard", text = "RAIL",
+            parts = { P("short_barrel", "Standard", nil, stock, "Uses the factory handguard."), ... } }
+    end
+    local RAIL = "Handguard with rails for a front grip."
+    local LIGHT, DOT, HOLO ="Lights up dark areas.", "Adds a single aiming dot.", "Adds a ring reticle."
     local QUIET, KICK = "Softens the sound of each shot.", "Helps control muzzle rise."
 
     C.WEAPON_MODS = {
@@ -59,6 +65,7 @@ return function(M: any)
             light(P("flashlight", "Flashlight", 80, 0x9c85ada2, LIGHT)),
             sight(P("red_dot", "Red Dot", 140, 0x4b37022e, DOT), P("holo_sight", "Holo Sight", 240, 0x7579a82d, HOLO, 7)),
             magazine(0xfa3c2134, { 0xf111bdc7 }, P("extended_magazine", "Second Magazine", 180, 0xaaaa9af9, "Another magazine.")),
+            handguard(0x2457d75e, P("short_barrel", "Rail Handguard", 150, 0xdb9cc5e9, RAIL)),
             grip(P("vertical_grip", "Angled Grip", 90, 0xf3a382f8, "Adds an angled front grip."),
                 P("vertical_grip", "Angled Grip II", 110, 0x6a8af0cd, "A second angled grip.")),
         } },
@@ -71,6 +78,8 @@ return function(M: any)
                 P("scope", "Long Scope", 380, 0xcefbb8b9, "Magnifies further.", 9)),
             magazine(0x2b2bf784, { 0x4fe8c0f5, 0xe353389d, 0xd5149c20, 0x468e5a36 },
                 P("extended_magazine", "Extended Magazine", 220, 0x58e0fedb, "Holds more rounds.")),
+            handguard(0xd4afb193, P("short_barrel", "Rail Handguard", 180, 0x4482f9b0, RAIL),
+                P("short_barrel", "Second Handguard", 150, 0xf83a78a8, "Changes the handguard.")),
             grip(P("vertical_grip", "Vertical Grip", 110, 0x53f74b88, "Adds an upright front grip."),
                 P("vertical_grip", "Angled Grip", 110, 0x9308ffa4, "Adds an angled front grip.")),
             barrel(0x276d19eb, P("short_barrel", "Second Barrel", 200, 0xeda1a655, "Changes the barrel."),
@@ -84,12 +93,11 @@ return function(M: any)
         for _, slot in def.slots do
             for _, part in slot.parts do
                 part.icon = part.id
-                if part.price ~= nil then
-                    if taken[part.id] then
-                        part.id = string.format("%s_%08x", part.icon, part.mod)
-                    end
-                    taken[part.icon] = true
+                -- the factory part counts too: a bought part with its id would read back as "Standard"
+                if part.price ~= nil and taken[part.icon] then
+                    part.id = string.format("%s_%08x", part.icon, part.mod)
                 end
+                taken[part.icon] = true
             end
         end
     end
@@ -400,6 +408,9 @@ return function(M: any)
             return false
         end
         return V.panel_open({ id = "modify", weapon = weapon, card = card, rank = rank, slot = 1, sel = 1,
-            step = step, paint = paint })
+            step = step,
+            paint = function(p: any, is_top: boolean)
+                V.record(paint, p, is_top)
+            end })
     end
 end

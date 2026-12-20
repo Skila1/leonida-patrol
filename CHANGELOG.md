@@ -5,6 +5,26 @@ All notable changes to Leonida Patrol. Versions follow `MAJOR.MINOR.PATCH`.
 Things marked *(experimental)* use game functions that are not fully verified
 yet: if something misbehaves, please open an issue with your `vise.log`.
 
+## 1.1.11 – 2026-12-20
+
+New plugin `leonida_ui.asi` and updated `leonida_rs.asi`: install with the launcher and restart the game once.
+
+### Added
+- **Sharper menus:** the backup menu, weapon store and weapon mods are drawn by the new plugin. Screenshots include them.
+- **Search the car at the car:** driver seat, passenger seat, rear seats and trunk, each with a search animation. The driver has to be out.
+- **Follow me / Wait here** for a stopped person, so you can move them to the side.
+- **Rail tab** (Duke 556 and VF5) with other handguards; front grips need a rail.
+
+### Changed
+- A towed car no longer ends the stop: you can still deal with the suspect.
+- The tow truck is a different truck and parks much closer.
+- The talk range for stopped people is better suited to standing next to a car.
+
+### Fixed
+- Some weapon parts could be bought but were never mounted (rail handguard, second barrel). If a second barrel shows as not owned, buy it again.
+- Short freeze when using the Hamlet PD gate remote.
+- Text on the licence card ran past the edge.
+
 ## 1.1.10 – 2026-12-20
 
 Small hotfix. New plugin: restart the game once after updating.

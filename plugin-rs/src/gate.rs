@@ -127,16 +127,11 @@ fn toggle(host: &Host, coords: u64, me: Entity) -> Result<String, String> {
     if away > REMOTE_M {
         return Err(format!("too far from the gate ({away:.0} m)"));
     }
-    // Only for the log: the door's list entry comes and goes, the natives take the id either way.
-    let listed = image_base()
-        .and_then(|base| read::<usize>(base + DOOR_POOL_RVA))
-        .and_then(door_ids)
-        .is_some_and(|ids| ids.contains(&GATE_DOOR));
     let (percent, _) = door(host, GATE_DOOR).ok_or("the host refused a native")?;
     let target: f32 = if percent < 50 { 1.0 } else { 0.0 };
     // door, open ratio, two false flags
     invoke(host, SET_DOOR_OPEN_RATIO, &[GATE_DOOR, u64::from(target.to_bits()), 0, 0]).ok_or("the host refused to set the gate")?;
-    Ok(format!("{percent}% -> {:.0}% (in list: {listed})", target * 100.0))
+    Ok(format!("{percent}% -> {:.0}%", target * 100.0))
 }
 
 fn door(host: &Host, id: u64) -> Option<Door> {

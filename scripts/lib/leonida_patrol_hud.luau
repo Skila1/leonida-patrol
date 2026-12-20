@@ -85,7 +85,7 @@ return function(M: any)
             for i, name in icons do
                 if i > 1 then
                     if not dry then
-                        UI.text("+", cx + cap * 0.3, ty, { size = psize, face = "bold", capline = true })
+                        Draw.text("+", cx + cap * 0.3, ty, { size = psize, face = "bold", capline = true })
                     end
                     cx += cap * 0.6 + Draw.measure("+", psize, "bold")
                 end
@@ -101,7 +101,7 @@ return function(M: any)
             local kw = Draw.measure(key, ks, "bold") + cap * 1.4
             if not dry then
                 Draw.round_rect(cx, y, kw, hb, hb * 0.2, C.G_S)
-                UI.text(key, cx + kw / 2, y + (hb - cap * 0.9) / 2, { size = ks, face = "bold", capline = true,
+                Draw.text(key, cx + kw / 2, y + (hb - cap * 0.9) / 2, { size = ks, face = "bold", capline = true,
                     align = "center", color = C.G_W })
             end
             cx += kw
@@ -109,7 +109,7 @@ return function(M: any)
         cx += cap * 0.8
         local ls = Draw.cap_size(cap, "bold")
         if not dry then
-            UI.text(p.label, cx, ty, { size = ls, face = "bold", capline = true })
+            Draw.text(p.label, cx, ty, { size = ls, face = "bold", capline = true })
         end
         return cx + Draw.measure(p.label, ls, "bold") - x
     end
@@ -189,6 +189,9 @@ return function(M: any)
     local caps: { [string]: number } = {}
     local caps_for = ""
     function V.cap(n: number, face: string): number
+        if V.recording then
+            return n -- leonida_ui takes the cap height itself
+        end
         local Draw = V.UI.draw
         local now = Draw.font_source() .. tostring(Draw.state.screen_h)
         if now ~= caps_for then

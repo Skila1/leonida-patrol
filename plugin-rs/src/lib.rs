@@ -70,6 +70,35 @@ unsafe fn text<'a>(s: Str) -> &'a str {
     std::str::from_utf8(unsafe { std::slice::from_raw_parts(s.data, s.len) }).unwrap_or("")
 }
 
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn EnumWindows(each: unsafe extern "system" fn(*mut c_void, isize) -> i32, out: isize) -> i32;
+    fn GetWindowThreadProcessId(window: *mut c_void, process: *mut u32) -> u32;
+    fn IsWindowVisible(window: *mut c_void) -> i32;
+    fn GetClientRect(window: *mut c_void, rect: *mut [i32; 4]) -> i32;
+}
+
+unsafe extern "system" fn largest(window: *mut c_void, out: isize) -> i32 {
+    let (mut pid, mut rect) = (0u32, [0i32; 4]);
+    unsafe {
+        GetWindowThreadProcessId(window, &mut pid);
+        if pid == std::process::id() && IsWindowVisible(window) != 0 && GetClientRect(window, &mut rect) != 0 {
+            let best = &mut *(out as *mut (i32, i32));
+            if i64::from(rect[2]) * i64::from(rect[3]) > i64::from(best.0) * i64::from(best.1) {
+                *best = (rect[2], rect[3]);
+            }
+        }
+    }
+    1
+}
+
+/// Client size of the game's biggest window.
+fn window_size() -> Option<(i32, i32)> {
+    let mut best = (0i32, 0i32);
+    unsafe { EnumWindows(largest, (&raw mut best) as isize) };
+    (best.0 >= 320 && best.1 >= 200).then_some(best)
+}
+
 unsafe extern "C" fn on_tick(_user: *mut c_void, dt: f64) {
     let mut guard = session();
     let Some(s) = guard.as_mut() else { return };
@@ -95,6 +124,10 @@ unsafe extern "C" fn on_event(_user: *mut c_void, name: Str, payload: Str) {
         }
         let ready: Vec<&str> = s.modules.iter().filter(|slot| slot.ready).map(|slot| slot.module.name()).collect();
         send(s.host, "lp.rs.pong", &format!("\"{}\"", ready.join(" ")));
+        // VISE 0.9 overlay reports 0x0, the game 3840x2160: the pictures need the window itself
+        if let Some((w, h)) = window_size() {
+            send(s.host, "lp.rs.screen", &format!("\"{w}x{h}\""));
+        }
         return;
     }
     for slot in s.modules.iter_mut().filter(|slot| slot.ready && slot.module.events().contains(&name)) {

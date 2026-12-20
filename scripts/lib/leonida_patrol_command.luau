@@ -545,10 +545,39 @@ return function(M: any)
         if V.cmd_group and g ~= nil then
             pcall(g.group_close, V.cmd_group)
         end
-        V.cmd_group, V.cmd_key = nil, nil
+        V.cmd_group, V.cmd_key, V.talk_showing = nil, nil, false
+    end
+
+    -- the same group with one row, TALK, at a stopped driver while you are not aiming
+    local function talk_prompt_tick()
+        local label = V.talk_label or "Talk" -- or "Search vehicle" at the stopped car
+        if V.cmd_key ~= label then
+            V.drop_command_prompt()
+            V.cmd_down = { key_down(GROUP_KEYS[1]) } -- a key already held does not count
+            local g = game_ui()
+            if g ~= nil then
+                local ok, id = pcall(g.group, "", { label })
+                V.cmd_group = ok and type(id) == "number" and id
+            end
+            V.cmd_key, V.talk_showing = label, true
+            return
+        end
+        local down = key_down(GROUP_KEYS[1])
+        local pad = not vise.input.pad_is_down("LB") and not vise.input.pad_is_down("RB") and vise.input.pad_just_pressed("X")
+        if (down and not V.cmd_down[1]) or pad then
+            V.open_talk()
+        end
+        V.cmd_down[1] = down
     end
 
     local function command_prompt_tick(th: any)
+        local talk = V.talk_stop
+        V.talk_stop = false
+        if talk then
+            talk_prompt_tick()
+            return
+        end
+        V.talk_showing = false
         if th == nil or not th.said or not valid(th.ped) or is_dead(th.ped) then
             V.drop_command_prompt()
             return

@@ -543,6 +543,9 @@ return function(M: any)
             { "Frisk", function()
                 V.frisk(r)
             end },
+            { V.follow_label(s), function()
+                V.follow_toggle(s)
+            end },
             { "Issue a citation", function()
                 V.menu_next = function()
                     V.foot_citation_menu(s)
