@@ -37,7 +37,7 @@ local M = { C=C, V=V, log=noop, hint=noop, on_duty=function() return duty end, c
     toasts={}, call=function(...) return true,native(...) end }
 local function input(k) return held[k] == true end
 V.UI = {
-    focus=noop, unfocus=noop, busy=function() return false end,
+    focus=noop, unfocus=function(p) p:_closed() end, busy=function() return false end,
     input={held=input,pressed=function(k) return down[k] == true end},
     draw={height=function() return 1080 end},
 }
@@ -74,6 +74,10 @@ step()
 assert(V.panel.id=="locker" and not V.shop_pick)
 step()
 assert(V.panel.id=="locker")
+held,down={},{}
+V.panel:_closed()
+assert(V.open_panel("shop",0) and V.panel.sel==2, "lost selected uniform row")
+V.panel:_closed()
 V.own_coll,V.cop_coll,V.uniform_worn=1,2,true
 for i=1,12 do
     V.change_piece("player",C.SHOP[1],1)

@@ -26,6 +26,7 @@ return function(M: any)
     end
 
     -- Wraps a panel's update and draw: an error closes it and switches the panels off (never leave the player locked).
+    local lastItem = {}
     local function open(p: any): boolean
         local function guard(name: string, fn: any): any
             return function(self: any, a: any)
@@ -48,6 +49,9 @@ return function(M: any)
         end
         p.update, p.draw = guard("update", p.step), guard("draw", p.paint)
         p._closed = function(self: any)
+            if self.rows and self.rows[self.sel] then
+                lastItem[self.id] = self.rows[self.sel].id
+            end
             for _, t in toasts do
                 if t.panel == self then
                     t.expires = 0 -- read in the panel already
@@ -401,6 +405,9 @@ return function(M: any)
         end
         local rows = if which == "store" then C.ARMORY elseif which == "shop" then C.SHOP else C.LOCKER
         local sel = 1
+        for i, row in rows do
+            if row.id == lastItem[which] then sel = i break end
+        end
         if which == "locker" and V.panel ~= nil then -- back from the store or the controls
             local from = if V.panel.id == "controls" then "controls" elseif V.panel.id == "shop" then "uniform" else "weapons"
             for i, item in rows do

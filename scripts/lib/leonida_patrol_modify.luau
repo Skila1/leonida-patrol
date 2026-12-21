@@ -251,6 +251,7 @@ return function(M: any)
         V.mods_dirty = true
     end
 
+    local perWeapon = {}
     local function step(p: any, dt: number): boolean
         p.t += dt
         if p.leave or not M.on_duty() then
@@ -263,7 +264,7 @@ return function(M: any)
         local parts = slots[p.slot].parts
         if I.pressed("left") or I.pressed("right") then
             p.slot = (p.slot - 1 + (if I.pressed("left") then -1 else 1)) % #slots + 1
-            p.sel = 1
+            p.sel = p.memory.parts[p.slot] or 1
         elseif I.pressed("up") then
             p.sel = (p.sel - 2) % #parts + 1
         elseif I.pressed("down") then
@@ -277,6 +278,7 @@ return function(M: any)
             end
             return false
         end
+        p.memory.slot, p.memory.parts[p.slot] = p.slot, p.sel
         return true
     end
 
@@ -407,7 +409,10 @@ return function(M: any)
         if V.mods_off or C.WEAPON_MODS[weapon.id] == nil or not V.armory.owned[weapon.id] then
             return false
         end
-        return V.panel_open({ id = "modify", weapon = weapon, card = card, rank = rank, slot = 1, sel = 1,
+        local memory = perWeapon[weapon.id] or { slot = 1, parts = {} }
+        perWeapon[weapon.id] = memory
+        return V.panel_open({ id = "modify", weapon = weapon, card = card, rank = rank,
+            memory = memory, slot = memory.slot, sel = memory.parts[memory.slot] or 1,
             step = step,
             paint = function(p: any, is_top: boolean)
                 V.record(paint, p, is_top)

@@ -5,6 +5,16 @@ return function(M: any)
     local original, close, isOpen = ui.menu, ui.close_menu, ui.is_menu_open
     local disabled = false
     local limit = 13
+    -- One set of positions per encounter. Never keep a stop alive through the UI.
+    local positions = setmetatable({}, { __mode = "k" })
+    local function history(opts: any): any
+        if opts.scope == nil then return { marks = {} } end
+        local menus = positions[opts.scope] or {}
+        positions[opts.scope] = menus
+        local name = opts.title or "Interaction"
+        menus[name] = menus[name] or { marks = {} }
+        return menus[name]
+    end
     local function enabled(row: any): boolean
         return type(row) ~= "table" or row.enabled ~= false
     end
@@ -42,7 +52,12 @@ return function(M: any)
             local ink = if not enabled(row) then C.G_M elseif active then C.G_INK else C.G_W
             local top = y + 68 + 50 * j
             if active then D.round_rect(x + 12, top, w - 24, 46, 6, C.G_P) end
-            V.put(label(row), x + 27, top + 13, 17, "condensed", ink, nil, w - 62)
+            local text = label(row)
+            local mark = p.history.marks[text]
+            V.put(text, x + 27, top + 13, 17, "condensed", ink, nil, if mark then w - 150 else w - 62)
+            if mark then
+                V.put(mark, x + w - 27, top + 16, 13, "bold", if active then C.G_INK else C.G_C, "right")
+            end
         end
         V.put(if V.pad then "D-pad / stick   Move       A   Select       B   Back"
             else "Arrows   Move       Enter   Select       Backspace   Back",
@@ -54,19 +69,23 @@ return function(M: any)
         V.block_controls()
         local I = V.UI.input
         -- A held press that opened the menu must not select the first item.
-        if not p.drawn then return true end
-        if not p.ready then
-            p.ready = not I.held("accept") and not I.held("back")
-            if not p.ready then return true end
-        end
-        if I.pressed("back") then
+        if not I.held("accept") then p.acceptReady = true end
+        if not I.held("back") then p.backReady = true end
+        if not p.drawn or p.pending then return true end
+        if p.backReady and I.pressed("back") then
             p.done = true
             return false
         end
         local up, down = I.pressed("up"), I.pressed("down")
         if up ~= down then
             move(p, if up then -1 else 1)
-        elseif I.pressed("accept") and p.visible == p.row and enabled(p.rows[p.row]) then
+        elseif p.acceptReady and I.pressed("accept") and p.visible == p.row and enabled(p.rows[p.row]) then
+            local row = p.rows[p.row]
+            local mark = p.opts.in_place or (type(row) == "table" and row.in_place)
+            if mark and label(row) ~= "Back" then
+                p.pending, p.acceptReady = p.row, false
+                return true
+            end
             p.pick, p.done = p.row, true
             return false
         end
@@ -79,6 +98,11 @@ return function(M: any)
         local key = tostring(p.row) .. (if V.pad then "p" else "k")
         V.record_list(p, key, paint)
         p.visible, p.drawn = p.row, true
+        local text = label(p.rows[p.row])
+        if text ~= "Back" then
+            p.history.selected = text
+        end
+        if V.card and V.draw_doc then V.draw_doc() end
         -- UI focus hides the regular HUD; keep answers and test results visible.
         if V.draw_toast then V.draw_toast() end
     end
@@ -124,8 +148,23 @@ return function(M: any)
             return fallback(rows, opts, 1)
         end
         if kit.busy() then return false, "another panel has focus" end
+        local saved = history(opts)
+        local selected = opts.highlight
+        if not selected and saved.selected then
+            -- Look up the action again. Cuffing or adding incident rows can change indices.
+            for i, row in rows do
+                if label(row) == saved.selected and enabled(row) then selected = i break end
+            end
+            -- A toggle can change its caption. Never restore a missing action
+            -- onto a different arrest, release or impound command.
+            if not selected and (saved.selected == "Follow me" or saved.selected == "Wait here") then
+                for i, row in rows do
+                    if enabled(row) and (label(row) == "Follow me" or label(row) == "Wait here") then selected = i break end
+                end
+            end
+        end
         local p: any = { rows = rows, opts = opts, title = opts.title or "Interaction",
-            row = math.clamp(opts.highlight or 1, 1, #rows), kit = kit }
+            row = math.clamp(selected or 1, 1, #rows), kit = kit, history = saved }
         if not enabled(rows[p.row]) then move(p, 1) end
         p.update = function(self: any)
             local ok, keep = pcall(update, self)
@@ -146,7 +185,7 @@ return function(M: any)
             log("focus failed: " .. tostring(err))
             return fallback(rows, opts, 1)
         end
-        log("open " .. p.title .. " (" .. #rows .. " rows)")
+        log("open " .. p.title .. " (" .. #rows .. " rows) at " .. p.row)
         return true, nil
     end
 
@@ -165,7 +204,19 @@ return function(M: any)
     function V.sync_list_tick()
         local p = V.sync_list
         if not p then return end
-        if not p.closed and V.UI == p.kit and not p.done then return end
+        if not p.closed and V.UI == p.kit and not p.done then
+            local i = p.pending
+            p.pending = nil
+            if i and p.visible == i and enabled(p.rows[i]) then
+                local row = p.rows[i]
+                local text = label(row)
+                log(p.title .. " row " .. i .. " " .. text .. " (kept open)")
+                p.opts.on_select(i, text, true)
+                p.history.marks[text] = p.opts.in_place or row.in_place
+                p.frameKey = nil
+            end
+            return
+        end
         if not p.closed then p.kit.unfocus(p) end
         V.sync_list = nil
         local i = p.pick

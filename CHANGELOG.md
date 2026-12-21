@@ -8,6 +8,8 @@ yet: if something misbehaves, please open an issue with your `vise.log`.
 ## Unreleased
 
 ### Citizen interactions
+- Questions, tests and citations stay open until you go back. Done, Asked and Issued labels track progress for the current citizen. Back returns to the selected action. ID checks, plate checks and frisks keep the menu open.
+- Locker, uniform and weapon menus remember the last selection during the session, including the part selected in each weapon slot.
 - The same highlighted row now determines which action runs. The menu ignores the button held while opening it and skips unavailable actions.
 - Use the D-pad or left stick and A/B, or the arrow keys and Enter/Backspace. The panel does not track a mouse pointer.
 - The full citation list includes Back. Long incident and cuffed-person menus scroll, with pages on the native fallback.

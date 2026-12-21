@@ -674,7 +674,7 @@ return function(M: any)
     -- ---------------------------------------------------------------------
     local function open_list(rows: { any }, title: string, actions: { () -> () }, back: (() -> ())?)
         local ok, err = GameUI.menu(rows, {
-            title = title,
+            title = title, scope = V.inc,
             on_select = function(index: number)
                 V.talk_open = false
                 local f = actions[index]

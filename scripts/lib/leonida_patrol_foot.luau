@@ -455,13 +455,16 @@ return function(M: any)
         table.insert(rows, "Back")
         local ok, err = GameUI.menu(rows, {
             title = "Questions",
-            on_select = function(index: number)
-                V.talk_open = false
+            scope = s,
+            in_place = "Asked",
+            on_select = function(index: number, _text: any, stay: boolean?)
+                V.talk_open = stay == true
                 if M.stop() ~= s then
                     return
                 end
                 if index <= #C.FOOT_QUESTIONS then
                     hint(string.upper(s.record.name), V.foot_answer(s.record, index), 7)
+                    if stay then return end
                     V.menu_next = function()
                         V.foot_questions_menu(s)
                     end
@@ -496,14 +499,19 @@ return function(M: any)
         table.insert(rows, "Back")
         local ok, err = GameUI.menu(rows, {
             title = "Citations",
-            on_select = function(index: number)
-                V.talk_open = false
+            scope = s,
+            in_place = "Issued",
+            on_select = function(index: number, _text: any, stay: boolean?)
+                V.talk_open = stay == true
                 if M.stop() ~= s then
                     return
                 end
                 local o = C.FOOT_OFFENSES[index]
                 if o ~= nil then
                     finish_with_citation(s, o)
+                    if stay then return end
+                    V.menu_next = function() V.foot_citation_menu(s) end
+                    return
                 end
                 V.menu_next = function()
                     V.open_foot_menu(s)
@@ -536,7 +544,7 @@ return function(M: any)
         end
         local r = s.record
         local actions = {
-            { "Ask for ID", function()
+            { "Ask for ID", in_place = "Done", function()
                 r.checked = true
                 hint("ID CHECK", V.id_text(r), 12)
                 V.show_license(r)
@@ -547,13 +555,13 @@ return function(M: any)
                     V.foot_questions_menu(s)
                 end
             end },
-            { "Breathalyzer test", function()
+            { "Breathalyzer test", in_place = "Done", function()
                 V.breath_test(r)
             end },
-            { "Drug test", function()
+            { "Drug test", in_place = "Done", function()
                 V.drug_test(r)
             end },
-            { "Frisk", function()
+            { "Frisk", in_place = "Done", function()
                 V.frisk(r)
             end },
             { V.follow_label(s), function()
@@ -576,7 +584,7 @@ return function(M: any)
             end },
         }
         if V.x_fst then
-            table.insert(actions, 6, { "Field sobriety test", function()
+            table.insert(actions, 6, { "Field sobriety test", in_place = "Done", function()
                 V.field_sobriety(r)
             end })
         end
@@ -596,12 +604,13 @@ return function(M: any)
         end
         local rows: { any } = {}
         for _, a in actions do
-            table.insert(rows, a[1])
+            table.insert(rows, if a.in_place then { text = a[1], in_place = a.in_place } else a[1])
         end
         local ok, err = GameUI.menu(rows, {
             title = "Stop on foot",
-            on_select = function(index: number)
-                V.talk_open = false
+            scope = s,
+            on_select = function(index: number, _text: any, stay: boolean?)
+                V.talk_open = stay == true
                 if M.stop() ~= s then
                     return
                 end

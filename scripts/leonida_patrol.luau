@@ -1419,13 +1419,13 @@ local function open_talk_menu()
     local r = s.record
     -- Each visible row and its action share one index.
     local actions: { any } = {
-        { "Ask for license and ID", function()
+        { "Ask for license and ID", in_place = "Done", function()
             r.checked = true
             hint("DRIVER CHECK", V.id_text(r), 12)
             V.show_license(r)
             V.radio_id(r)
         end },
-        { "Run the plate", function()
+        { "Run the plate", in_place = "Done", function()
             V.run_plate(r)
         end },
         { "Ask questions", function()
@@ -1438,7 +1438,7 @@ local function open_talk_menu()
                 V.tests_menu(s)
             end
         end },
-        { "Frisk the driver", function()
+        { "Frisk the driver", in_place = "Done", function()
             V.frisk(r)
         end, s.driver_out },
         { V.follow_label(s), function()
@@ -1484,12 +1484,13 @@ local function open_talk_menu()
     end
     local rows: { any } = {}
     for _, a in actions do
-        table.insert(rows, if a[3] == false then { text = a[1], enabled = false } else a[1])
+        table.insert(rows, { text = a[1], enabled = a[3] ~= false, in_place = a.in_place })
     end
     local ok, err = GameUI.menu(rows, {
         title = "Traffic stop",
-        on_select = function(index: number)
-            V.talk_open = false
+        scope = s,
+        on_select = function(index: number, _text: any, stay: boolean?)
+            V.talk_open = stay == true
             if stop ~= s then
                 return
             end
@@ -1533,16 +1534,20 @@ function V.tests_menu(s: Stop)
     table.insert(rows, "Back")
     local ok, err = GameUI.menu(rows, {
         title = "Tests",
-        on_select = function(index: number)
-            V.talk_open = false
+        scope = s,
+        in_place = "Done",
+        on_select = function(index: number, _text: any, stay: boolean?)
+            V.talk_open = stay == true
             if stop ~= s then
                 return
             end
             local a = actions[index]
             if a ~= nil then
                 a[2]()
+                if not stay then V.menu_next = function() V.tests_menu(s) end end
+            else
+                V.back_to_talk()
             end
-            V.back_to_talk()
         end,
         on_cancel = function()
             V.talk_open = false
@@ -1852,13 +1857,16 @@ function V.questions_menu(s: Stop)
     table.insert(rows, "Back")
     local ok, err = GameUI.menu(rows, {
         title = "Questions",
-        on_select = function(index: number)
-            V.talk_open = false
+        scope = s,
+        in_place = "Asked",
+        on_select = function(index: number, _text: any, stay: boolean?)
+            V.talk_open = stay == true
             if stop ~= s then
                 return
             end
             if index <= #C.QUESTIONS then
                 hint(string.upper(s.record.name), V.answer(s.record, s.kind, index), 7)
+                if stay then return end
                 V.menu_next = function()
                     V.questions_menu(s)
                 end
@@ -1889,16 +1897,20 @@ function V.citation_menu(s: Stop)
     table.insert(rows, "Back")
     local ok, err = GameUI.menu(rows, {
         title = "Citations",
-        on_select = function(index: number)
-            V.talk_open = false
+        scope = s,
+        in_place = "Issued",
+        on_select = function(index: number, _text: any, stay: boolean?)
+            V.talk_open = stay == true
             if stop ~= s then
                 return
             end
             local o = C.OFFENSES[index]
             if o ~= nil then
                 finish_with_citation(s, o)
+                if not stay then V.menu_next = function() V.citation_menu(s) end end
+            else
+                V.back_to_talk()
             end
-            V.back_to_talk()
         end,
         on_cancel = function()
             V.talk_open = false

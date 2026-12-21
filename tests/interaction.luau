@@ -67,6 +67,111 @@ tick()
 real.close_menu()
 tick()
 assert(cancels==1 and calls==2 and not real.is_menu_open())
+-- Returning from a submenu restores the action, even if rows moved.
+local citizen = {}
+local kept, presses = nil, 0
+local function selectRow(i, _, stay)
+    presses += 1
+    kept = stay
+end
+local main = {title="Traffic stop",scope=citizen,on_select=selectRow}
+local tests = {title="Tests",scope=citizen,in_place="Done",on_select=selectRow}
+local choices = {"Breath", "Drug", "Inspect", "Back"}
+assert(real.menu({"ID","Tests","Arrest"},main))
+tick()
+tick({down=true})
+tick({accept=true})
+assert(not focused and not kept)
+assert(real.menu(choices,tests))
+tick({accept=true})
+tick({down=true})
+tick({accept=true})
+assert(kept and focused and focused.row==2 and focused.history.marks.Drug=="Done")
+tick({accept=true})
+assert(presses==2, "held A repeated a test")
+tick({down=true})
+tick({accept=true})
+assert(presses==3 and focused.visible==3 and focused.history.marks.Inspect=="Done")
+tick({down=true})
+tick({accept=true})
+assert(not focused and not kept)
+assert(real.menu({"ID","Plate","Tests","Arrest"},main))
+tick()
+assert(focused.visible==3, "parent lost the selected action")
+tick({back=true})
+assert(real.menu(choices,tests))
+tick()
+assert(focused.visible==3 and focused.history.marks.Drug=="Done")
+tick({back=true})
+tests.scope={}
+assert(real.menu(choices,tests))
+tick()
+assert(focused.visible==1 and next(focused.history.marks)==nil)
+tick({back=true})
+assert(real.menu({{text="ID",in_place="Done"},"Tests"},main))
+tick()
+assert(focused.row==2)
+tick({up=true})
+tick({accept=true})
+assert(focused and kept and focused.history.marks.ID=="Done")
+tick({back=true})
+assert(not focused)
+-- Follow a real stop through ID, tests, questions, citations and back.
+local stop = {stage="stopped",record={name="Example"},driver_out=true}
+local GameUI, C, log = real, {QUESTIONS={"First","Second"},OFFENSES={{text="One",fine=15},{text="Two",fine=20}}}, print
+local function hint() end
+local function finish_with_citation(s,o) s.ticket=o end
+V.hex = tostring
+V.follow_label = function() return "Follow me" end
+V.breath_test = function(r) r.breath=true end
+V.drug_test = function(r) r.drug=true end
+V.answer = function(r,k,i) r.answer=i return "OK" end
+V.id_text = function() return "ID" end
+V.radio_id, V.show_license = hint, hint
+V.x_impound = true
+-- TALK
+local function press(action)
+    tick({[action]=true})
+    if V.menu_next then
+        local nextMenu = V.menu_next
+        V.menu_next = nil
+        nextMenu()
+    end
+    tick()
+end
+open_talk_menu()
+tick()
+press("accept")
+assert(stop.record.checked and V.talk_open and focused.row==1)
+for _=1,3 do press("down") end
+press("accept")
+press("accept")
+press("down")
+press("accept")
+assert(stop.record.breath and stop.record.drug and focused.row==2 and V.talk_open)
+press("back")
+assert(focused.row==4)
+press("accept")
+assert(focused.row==2)
+press("back")
+press("up")
+press("accept")
+press("down")
+press("accept")
+assert(stop.record.answer==2 and focused.row==2 and V.talk_open)
+press("back")
+assert(focused.row==3)
+-- The driver is outside, so navigation skips the disabled Order out row.
+for _=1,5 do press("down") end
+assert(focused.row==9)
+press("accept")
+press("down")
+press("accept")
+assert(stop.ticket==C.OFFENSES[2] and focused.row==2 and V.talk_open)
+press("back")
+assert(focused.row==9)
+press("back")
+assert(not V.talk_open)
 V.ui_ready=false
 assert(real.menu(rows,opts))
 local first=native
