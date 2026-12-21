@@ -4510,6 +4510,7 @@ V.tick_body = function(dt: number)
             V.resuming = false
             log("back on duty after the script reload")
             V.load_work(me)
+            V.recover_uniform("duty resume") -- restore the approved look, including after a swim
         else
             vise.storage.remove("work") -- a new game: the people of the last one are gone
         end

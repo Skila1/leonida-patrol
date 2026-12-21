@@ -129,6 +129,8 @@ assert(#V.promotion_track().paths==0)
 V.panel.onClose()
 V.panel=nil
 roll=0.75
+V.street_tick("me",1)
+assert(not V.talk_stop and not V.open_talk)
 assert(V.citizen_key("me"))
 menu.on_select(1)
 assert(not scene and task=="move_along")

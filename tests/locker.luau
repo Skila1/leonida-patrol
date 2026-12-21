@@ -179,6 +179,17 @@ assert(V.pay == initial - 375 and #jobs == 2 and jobs[2] == "2 ped 1 1 -")
 assert(#V.item_queue == 2 and table.find(C.BOOSTS, V.item_queue[1]) and table.find(C.BOOSTS, V.item_queue[2]))
 V.update_uniform("player", 0.1)
 assert(V.cop_coll == 2 and V.own_coll == 1 and V.uniform_worn and not V.dress)
+local prior=applied
+V.recover_uniform("attack")
+V.recover_uniform("damage")
+V.update_uniform("player",0.8)
+assert(applied==prior+1 and V.uniform_worn and V.own_coll==1 and V.cop_coll==2)
+V.uniform_water(true)
+V.update_uniform("player",0.9)
+assert(applied==prior+1)
+V.update_uniform("player",8)
+assert(applied==prior+2)
+print("PASS: saved uniform repair and damage cooldown")
 local restore = C.SHOP[#C.SHOP]
 assert(restore.id == "restore")
 local department, balance = V.uniform_pick, V.pay

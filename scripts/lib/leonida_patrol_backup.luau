@@ -582,6 +582,7 @@ return function(M: any)
     end
 
     function V.request_backup(me: string, task: string)
+        if V.request_marine(me) then return end
         if not rs_ready then
             hint("RADIO", "Backup needs leonida_rs.asi, which is not loaded.", 4)
             return

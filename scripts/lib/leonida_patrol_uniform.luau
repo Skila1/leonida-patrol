@@ -603,8 +603,48 @@ return function(M: any)
         hint("UNIFORM", "Could not put your own clothes back on. Change at a wardrobe or clothes store.", 6)
     end
 
+    -- A hit or swim transition can replace the visible outfit without changing
+    -- uniform_worn. Reuse the approved collection, never copy the damaged look.
+    local repair, cooldown,wet=nil,0,false
+    function V.recover_uniform(reason)
+        if V.uniform_worn and M.on_duty() and not repair then
+            repair={reason=reason,delay=0.7}
+        end
+    end
+    local function repair_tick(me,dt)
+        cooldown=math.max(0,cooldown-dt)
+        if not M.on_duty() or not V.uniform_worn or V.story_ped or V.uniform_off then
+            repair=nil
+            wet=false
+            return
+        end
+        if not repair then return end
+        repair.delay-=dt
+        if cooldown>0 or repair.delay>0 or V.dress or V.head_job or V.fetch or V.shop_pick or V.look_want
+            or (V.panel and V.panel.id=="shop") then return end
+        local reason=repair.reason
+        repair=nil
+        local coll=V.custom_coll or V.cop_coll
+        if coll and V.outfit_put_on(coll,"uniform") then
+            V.dress.recovery=true
+            V.dress.me=me
+            cooldown=8
+            log("uniform: restoring saved outfit after "..reason)
+        elseif V.own_coll then
+            log("uniform: rebuilding selected pieces after "..reason)
+            V.look_want,V.look_t=true,0
+        end
+    end
+    function V.uniform_water(inWater)
+        if wet~=inWater then
+            wet=inWater
+            V.recover_uniform(if wet then "entering water" else "leaving water")
+        end
+    end
+
     -- every tick: finishes a load, retries finding an officer while on duty
     function V.update_uniform(me: string, dt: number)
+        repair_tick(me,dt)
         if V.uniform_retry >= 0 then
             V.uniform_retry -= dt
             if V.uniform_retry < 0 then
@@ -661,7 +701,7 @@ return function(M: any)
             if not vise.native.call("MISC::_HAS_OUTFIT_REQUEST_LOADED", "h->b", req) then
                 return false
             end
-            if d.candidate and (V.look_want or d.me ~= me or not M.on_duty()) then
+            if (d.candidate or d.recovery) and (V.look_want or d.me ~= me or not M.on_duty()) then
                 d.cancelled = true
                 return false
             end
@@ -673,6 +713,10 @@ return function(M: any)
             return
         end
         V.dress = nil
+        if d.recovery and (not ok or not done) then
+            log("uniform: restore interrupted, retaining approved collection")
+            return
+        end
         if d.candidate then
             if not ok or not done then
                 V.outfit_release(d.coll)
@@ -689,7 +733,7 @@ return function(M: any)
             end
             if d.what == "uniform" then
                 V.uniform_worn = true
-                hint("UNIFORM", "Uniform on.", 3)
+                if not d.recovery then hint("UNIFORM", "Uniform on.", 3) end
             else
                 V.uniform_worn = false
                 V.outfit_release(V.own_coll) -- only after the ped is dressed

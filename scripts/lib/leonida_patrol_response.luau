@@ -4,6 +4,29 @@ return function(M)
     local RIOT="0x0BB9FDEFC4BDE3DB" -- vise-validate: model-hash
     local MAV="0x58FC7079F9A30ABA" -- vise-validate: model-hash
     local SWAT="0xE30935864A8FDB5A" -- vise-validate: model-hash
+    local BOAT="0x4788466D317AC90C" -- vise-validate: model-hash; Lure Predator
+    local POLICE_BOAT=0x283E04D0
+    local waterBuf=buffer.create(16)
+    local function surface(x,y,z)
+        local ok,found=call("WATER::GET_WATER_HEIGHT_NO_WAVES","v3,buf->b",x,y,math.max(0,z)+3,waterBuf)
+        if not ok or found~=true then return nil end
+        local level=buffer.readf32(waterBuf,0)
+        if level==level and math.abs(level)<3000 then return level end
+        return nil
+    end
+    function V.on_water(me)
+        local car=M.vehicle(me)
+        if car then
+            local ok,model=call("ENTITY::GET_ENTITY_MODEL","h->u64",car)
+            if ok and model then
+                local _,boat=call("VEHICLE::IS_THIS_MODEL_A_BOAT","u64->b",model)
+                if boat==true then return true end
+            end
+        end
+        local _,wet=call("ENTITY::IS_ENTITY_IN_WATER","h->b",car or me)
+        local _,swim=call("PED::IS_PED_SWIMMING","h->b",me)
+        return wet==true or swim==true
+    end
     local scenes,scan,hp,player={},0,nil,nil
     local function live(h)
         return h and M.valid(h) and not M.dead(h)
@@ -27,6 +50,7 @@ return function(M)
         local now=if type(health)=="number" then health+(tonumber(armor) or 0) else nil
         local hurt=hp and now and now<hp
         hp=now
+        if hurt and V.recover_uniform then V.recover_uniform("damage") end
         local targets={}
         for _,h in peds do
             if not excluded(h) and live(h) then
@@ -48,6 +72,9 @@ return function(M)
             requested={},queue={},pending={},dress={},goal=if senior then 5 else 3,arrived=0}
         e.x,e.y,e.z=pos(me)
         if not e.x then return nil end
+        e.marine=V.on_water(me)
+        if e.marine then e.z=surface(e.x,e.y,e.z) or e.z end
+        if #targets>0 and V.recover_uniform then V.recover_uniform("attack") end
         e.away,e.inspect=0,0
         table.insert(scenes,e)
         for _,h in peds do e.known[h]=true end
@@ -63,15 +90,19 @@ return function(M)
             table.insert(e.queue,{role=role,model=model,index=#e.queue+1,car=true})
         end
         request(C.GHOST_MODEL)
-        for i=1,e.goal do unit("patrol",C.PATROL_CARS[(i-1)%#C.PATROL_CARS+1]) end
+        for i=1,e.goal do
+            if e.marine then unit("boat",BOAT) else unit("patrol",C.PATROL_CARS[(i-1)%#C.PATROL_CARS+1]) end
+        end
         if senior then
             request(SWAT)
-            unit("swat",RIOT)
+            if not e.marine then unit("swat",RIOT) end
             unit("air",MAV)
         end
-        V.dispatch.transmit("Dispatch",if senior then "Officer under attack! Five patrol cars, SWAT and air support responding."
+        V.dispatch.transmit("Dispatch",if e.marine then
+            (if senior then "Five police boats, tactical crews and air support responding." else "Three police boats responding.")
+            elseif senior then "Officer under attack! Five patrol cars, SWAT and air support responding."
             else "Officer under attack! Three patrol cars responding.")
-        M.log("rapid response: "..#targets.." attackers, "..e.goal.." squads, tactical="..tostring(senior))
+        M.log("rapid response: "..#targets.." attackers, "..e.goal..(if e.marine then " boats, tactical=" else " squads, tactical=")..tostring(senior))
         return e
     end
     local function clear(e,me,x,y,z,radius)
@@ -97,6 +128,22 @@ return function(M)
             w.x,w.y,w.z,w.h=ax,ay,az,a+math.pi/2
             return true
         end
+        if w.role=="boat" then
+            local range=16+(w.probes*3+w.index*5)%13
+            ax,ay=x+math.cos(a)*range,y+math.sin(a)*range
+            local level=surface(ax,ay,z)
+            if not level or math.abs(level-z)>5 then return false end
+            for _,k in {-5,0,5} do
+                local bx,by=ax+k*math.cos(a),ay+k*math.sin(a)
+                local top=surface(bx,by,level)
+                if not top then return false end
+                local floor=V.ground_z(bx,by,top)
+                if floor and floor>top-1.2 then return false end
+            end
+            if not clear(e,me,ax,ay,level,6) then return false end
+            w.x,w.y,w.z,w.h=ax,ay,level+0.35,math.atan2(ax-x,y-ay)
+            return true
+        end
         local node=V.road_node(ax,ay,z)
         local az,heading
         if node and math.abs(node[3]-z)<5 and w.probes%4~=0 then
@@ -106,6 +153,8 @@ return function(M)
             heading=math.atan2(ax-x,y-ay)
         end
         if not az or math.abs(az-z)>5 then return false end
+        local water=surface(ax,ay,az)
+        if water and az<water+0.35 then return false end
         local d2=(ax-x)^2+(ay-y)^2
         if d2<484 or d2>1764 or not clear(e,me,ax,ay,az,5) then return false end
         if (ax-x)*(-math.sin(heading))+(ay-y)*math.cos(heading)>0 then heading+=math.pi end
@@ -140,6 +189,7 @@ return function(M)
         local air=w.role=="air"
         local function add(role,model,side,seat)
             local px,py,pz=x+side*math.cos(w.h),y+side*math.sin(w.h),z
+            if w.role=="boat" then px,py,pz=x,y,z+1.2 end
             if air then
                 local mx,my,mz=e.x,e.y,e.z
                 if not mx then return end
@@ -150,6 +200,9 @@ return function(M)
         if air then
             add("pilot",C.GHOST_MODEL,-2,-1)
             add("gunner",SWAT,2,1)
+        elseif w.role=="boat" then
+            add("skipper",C.GHOST_MODEL,0,-1)
+            add("gunner",if e.goal==5 then SWAT else C.GHOST_MODEL,0,0)
         elseif w.role=="swat" then
             add("tactical",SWAT,-2.2,-1)
             add("tactical",SWAT,2.2,0)
@@ -241,6 +294,15 @@ return function(M)
                 call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",h,w.x,w.y,w.z,false,false,false,0.0)
                 V.engine_on(h)
                 call("VEHICLE::SET_HELI_BLADES_FULL_SPEED","h->",h)
+            elseif w.role=="boat" then
+                e.arrived+=1
+                V.shop_touched[h]=true
+                local ok=call("VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH","h,u32->",h,POLICE_BOAT)
+                call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",h,w.x,w.y,w.z,false,false,false,0.0)
+                V.engine_on(h)
+                lights(h,true)
+                V.make_visible(h,false)
+                M.log("marine response: police preset="..tostring(ok))
             else
                 call("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY","h,b,i32,b->b",h,false,0,false)
                 call("VEHICLE::SET_VEHICLE_DOORS_LOCKED","h,i32->",h,1)
@@ -264,7 +326,7 @@ return function(M)
                 if w.seat==-1 then w.unit.driver=h end
                 V.make_visible(h,false)
             end
-            if w.role~="pilot" then
+            if w.role~="pilot" and w.role~="skipper" then
                 w.weapon=if w.role=="officer" then "pistol" else "rifle"
                 w.next=0
             end
@@ -307,7 +369,7 @@ return function(M)
         end
         if e.age>=10 and not e.reported then
             e.reported=true
-            M.log(string.format("rapid response: 10s visibility %d ground vehicles, air=%s, %d crew, %d pending, %d queued",
+            M.log(string.format("rapid response: 10s visibility %d surface units, air=%s, %d crew, %d pending, %d queued",
                 cars,tostring(air),crew,#e.pending,#e.queue))
         end
     end
@@ -342,7 +404,7 @@ return function(M)
                     call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",w.handle,x,y,w.z+3*t,false,false,false,0.0)
                     w.hover=t>=1
                 end
-            elseif not w.parked then
+            elseif w.role~="boat" and not w.parked then
                 approach(e,w)
             end
         end
@@ -355,7 +417,7 @@ return function(M)
                     if not e.closed then w.next=0 end
                 end})
             end
-            if w.unit.role~="air" then
+            if w.unit.role~="air" and w.unit.role~="boat" then
                 if not w.unit.parked then continue end
                 if M.vehicle(h)==w.ride then
                     if w.exitAt and e.age-w.exitAt>2 then
@@ -418,6 +480,18 @@ return function(M)
             end
         end
     end
+    function V.request_marine(me)
+        if not M.duty() or not V.on_water(me) then return false end
+        for _,e in scenes do
+            if e.marine and in_range(e,me,100) then
+                M.hint("MARINE PATROL","Marine units are already assigned here.",4)
+                return true
+            end
+        end
+        player=me
+        start(me,V.nearby_peds(me),{})
+        return true
+    end
     function V.clear_response()
         player,hp,scan=nil,nil,0
         for _,e in scenes do dispose(e) end
@@ -435,9 +509,11 @@ return function(M)
             for _,e in scenes do retain(e) end
             local peds=V.nearby_peds(me)
             local targets=threats(me,peds)
+            local marine=V.on_water(me)
+            if V.uniform_water then V.uniform_water(marine) end
             local nearby=nil
             for i=#scenes,1,-1 do
-                if in_range(scenes[i],me,100) then nearby=scenes[i] break end
+                if scenes[i].marine==marine and in_range(scenes[i],me,100) then nearby=scenes[i] break end
             end
             if #targets>0 then
                 if not nearby then

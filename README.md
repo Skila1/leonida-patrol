@@ -86,7 +86,7 @@ Menus keep their place when you return. Questions, checks, tests, frisks and cit
 
 **Checks and evidence.** Ask for ID, run the plate and compare the document cards with the driver's answers. Check for warrants, insurance and registration problems. Use breath and drug tests, walk-and-turn, one-leg stand and eye checks. A vehicle inspection can reveal equipment violations.
 
-**Pedestrians.** Approach a civilian on foot and choose **Move along**. There is a 20% chance of refusal, which gives grounds for arrest under the mod's rules. You can also let the person go. During other encounters, use the available commands to ask someone to raise their hands, step out or stay put.
+**Pedestrians.** Approach a civilian on foot, press D-pad Left or Alt+R and choose **Move along**. Normal greetings and taunts stay available without an automatic mod prompt. There is a 20% chance of refusal, which gives grounds for arrest under the mod's rules. You can also let the person go. During other encounters, use the available commands to ask someone to raise their hands, step out or stay put.
 
 ### Arrest, citations and vehicle searches
 
@@ -140,6 +140,8 @@ An NPC attacking you while you are on duty triggers automatic backup, including 
 | --- | --- |
 | Cadet through Officer III | Three patrol cars and their officers |
 | Senior Officer and above | Five patrol cars, a Police Riot with two SWAT officers and a Police Maverick with a pilot and rifle gunner |
+
+When you are swimming or aboard a boat, automatic backup and police backup requests send police boats in place of road units. Senior Officers get tactical crews and air support. Boats stay on the water with their crews aboard. Road units also check for submerged spawn points near the shoreline.
 
 Responders have map markers. They drive in, dismount and engage attackers while the helicopter moves into a hover. The mod protects responders from damage by the player's group. If the runner lacks group-specific protection, it uses full invulnerability for those units.
 
@@ -198,7 +200,7 @@ Dispatch simulates the roster, incidents, Guard support and Internal Affairs dec
 
 ## Locker room and equipment
 
-- **Uniforms.** Choose a department and adjust individual clothing slots. Save your current look for the session or switch back to the standard uniform. **Reapply uniform** rebuilds your selection for free. The shop waits for a complete outfit before applying it.
+- **Uniforms.** Choose a department and adjust individual clothing slots. Save your current look for the session or switch back to the standard uniform. **Reapply uniform** rebuilds your selection for free. The shop waits for a complete outfit before applying it. After damage or a swim transition, the mod tries to restore the approved uniform. If the saved outfit handle has expired, it rebuilds the saved selection.
 - **Supplies.** Buy first aid, ammo, armour or a full restock. Armour refills leave your clothing alone. Change the visible vest under **Uniform shop → Vest**. A standalone armour refill costs nothing when protection is full.
 - **Weapons.** Buy unlocked weapons once, choose what to carry and modify supported weapons by slot. The taser has its own slot. Your selected loadout is issued at the start of a shift.
 - **Vehicles.** Retrieve an owned car with **Bring my car**, repair and wash it for $100 or refuel for $25. Traffic can move aside for emergency lights. Light and siren jobs stop when you change vehicles.

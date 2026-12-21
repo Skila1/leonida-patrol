@@ -8,6 +8,9 @@ yet: if something misbehaves, please open an issue with your `vise.log`.
 ## Unreleased
 
 ### Patrol and dispatch
+- Send marine patrol boats for water responses and check shoreline spawn points for water.
+- Recover duty uniforms after damage, swimming or reload. Rebuild the selected pieces if the saved outfit has expired.
+- Reserve civilian orders for D-pad Left or Alt+R so ordinary greetings and taunts keep their game controls.
 - Talk to nearby officers on foot or in stopped patrols, request a scene briefing and give field orders. On-duty officers recognize a fellow officer on scene.
 - Sergeant and higher ranks can receive supervisor requests, join the requesting officer on an investigation, take command or return the call to the unit.
 - Restore backup visibility and opacity after spawning and fitting vehicle parts. Add backup markers, driven approaches and crew exits.

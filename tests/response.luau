@@ -17,6 +17,8 @@ end}}
 local transmissions,drives,exits,fights,blips=0,0,0,0,0
 local visible,protected={},{}
 local fallback=false
+local swim,sea,aboard=false,false,false
+local presets=0
 local V={calmed={},backups={},shop_touched={},native_jobs={},dispatch={transmit=function() transmissions+=1 end},
     senior=function() return senior end,nearby_peds=function() return peds end,
     nearby_vehicles=function() return cars end,road_node=function(x,y,z) return {x,y,z,0} end,
@@ -39,6 +41,10 @@ local V={calmed={},backups={},shop_touched={},native_jobs={},dispatch={transmit=
     end,
     shop_dress_fast=noop,delete_entity=function(h) model[h]=nil end,tick_me="player"}
 local function call(name,sig,h,other,idx)
+    if name=="PED::IS_PED_SWIMMING" then return true,swim end
+    if name=="WATER::GET_WATER_HEIGHT_NO_WAVES" then return true,sea end
+    if name=="VEHICLE::IS_THIS_MODEL_A_BOAT" then return true,aboard end
+    if name=="VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH" then presets+=1 end
     if name=="ENTITY::IS_ENTITY_VISIBLE" then return true,visible[h]==true end
     if name=="ENTITY::GET_ENTITY_ALPHA" then return true,if visible[h] then 255 else 0 end
     if name=="ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP" then
@@ -117,4 +123,28 @@ assert(blips==3 and not model[cars[1]] and model[cars[6]])
 duty=false
 ticks(1)
 assert(next(model)==nil and blips==0)
+peds,cars,seat,protected={"hostile"},{},{},{}
+duty,senior,swim,sea=true,true,true,true
+V.ground_z=function() return -8 end
+local oldDrives,oldExits=drives,exits
+ticks(290)
+assert(#cars==6 and presets==5 and #peds==13)
+assert(drives==oldDrives and exits==oldExits)
+for _,h in cars do assert(model[h]~="A" and model[h]~="B") end
+V.clear_response()
+swim=false
+aboard=true
+seat.player="boat"
+model.boat="myBoat"
+assert(V.on_water("player"))
+assert(V.request_marine("player"))
+V.clear_response()
+seat.player=nil
+aboard=false
+peds,cars={"hostile"},{}
+senior=false
+V.ground_z=function() return 0 end
+ticks(180)
+assert(#cars==0,"road units must reject submerged candidate sites")
+print("PASS: marine patrol, tactical crews, boat recognition and shoreline exclusion")
 print("PASS: automatic backup, visibility, friendly fire, driving, exits, air cover and independent scene timers")

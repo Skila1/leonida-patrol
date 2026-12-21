@@ -97,11 +97,8 @@ return function(M: any)
             V.open_talk=function() V.open_cop_menu(officer) end
             return
         end
-        if citizen and free() and not V.talk_stop and not M.vehicle(me)
-            and live(citizen) and M.distance(me,citizen)<=2.9 then
-            V.talk_label,V.talk_stop="Talk to citizen",true
-            V.open_talk=function() V.citizen_key(me) end
-        end
+        -- Bystanders keep the game's greet and taunt controls. Only the
+        -- explicit stop shortcut opens the civilian orders menu.
     end
     function V.patrol_positions()
         local list={}
