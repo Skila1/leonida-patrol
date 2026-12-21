@@ -420,6 +420,9 @@ function V.delete_entity(h: string): (boolean, any)
         return true, nil
     end
     local ok, err = pcall(vise.native.call, "ENTITY::_DELETE_ENTITY_DEFERRED", "h->", h)
+    if ok then
+        V.gone[h] = vise.time.clock()
+    end
     log("delete: deferred, type " .. tostring(kind))
     return ok, err
 end
@@ -2646,7 +2649,7 @@ require("leonida_patrol_modify")({ C = C, V = V, log = log, hint = hint, call = 
     screen = function() return screen_w, screen_h end })
 
 -- Uniform on duty and the police settings (ignore flags): lib/leonida_patrol_uniform.luau (Highway Patrol added)
-require("leonida_patrol_uniform")({ C = C, V = V, log = log, call = call, dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, is_cop_quiet = is_cop_quiet, hint = hint, find_officer = V.find_officer, on_duty = function() return on_duty end })
+require("leonida_patrol_uniform")({ valid = valid, C = C, V = V, log = log, call = call, dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, is_cop_quiet = is_cop_quiet, hint = hint, find_officer = V.find_officer, on_duty = function() return on_duty end })
 
 
 local function set_duty(me: string, on: boolean)
@@ -4721,7 +4724,7 @@ V.tick_body = function(dt: number)
         pl.t -= step
         if pl.t <= 0 then
             V.pattern_later = nil
-            if valid(pl.car) then
+            if V.bar ~= nil and V.bar.veh == pl.car and V.bar.pattern == pl.pattern and vehicle_of(me) == pl.car then
                 pcall(vise.native.call, "VEHICLE::_SET_EMERGENCY_VEHICLE_SIREN_STATE", "h,i32,i32,i32->", pl.car, pl.pattern, 0, 0)
             end
         end
@@ -4779,7 +4782,7 @@ V.tick_body = function(dt: number)
             jb.i += 1
             local act, car = sj[2], jb.car
             local st = V.bar
-            if not valid(car) then
+            if st == nil or st.veh ~= car or vehicle_of(me) ~= car or V.want_lights or V.want_pattern then
                 V.siren_job = nil
             elseif act == "flag_on" then
                 call("VEHICLE::SET_VEHICLE_HAS_MUTED_SIRENS", "h,b->", car, false)
@@ -4801,7 +4804,8 @@ V.tick_body = function(dt: number)
         end
     end
     if V.want_lights or V.want_pattern then
-        local want_siren, want_pattern = false, V.want_pattern
+        local want_pattern = V.want_pattern
+        V.pattern_later = nil
         V.want_lights, V.want_pattern = false, false
         local car = vehicle_of(me)
         if car == nil then
@@ -4815,13 +4819,7 @@ V.tick_body = function(dt: number)
             end
             local pattern, sound = st.pattern, st.sound
             do
-                if want_siren then
-                    if pattern == 0 then
-                        pattern, sound = V.pattern_pref or 1, true
-                    else
-                        sound = not sound
-                    end
-                elseif want_pattern then
+                if want_pattern then
                     pattern = if pattern == 0 then (V.pattern_pref or 1) else (pattern % 5) + 1
                 else
                     if pattern == 0 then
@@ -4868,10 +4866,6 @@ V.tick_body = function(dt: number)
                     log(string.format("bar: pattern=%d sound=%s", pattern, tostring(sound)))
                     hint("PATROL", if pattern == 0 then "Lights off." elseif sound then string.format("Lights (pattern %d) and siren on.", pattern)
                         else string.format("Lights on (pattern %d), siren off.", pattern), 2)
-                    if want_siren then
-                        hint("PATROL", "TEST sound try " .. (V.snd_try + 1) .. "/5: " .. what, 3)
-                        log("bar: sound try " .. (V.snd_try + 1) .. ": " .. what)
-                    end
                 end
             end
         end

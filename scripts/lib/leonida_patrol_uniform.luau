@@ -371,13 +371,10 @@ return function(M: any)
         if c == nil then
             return nil
         end
-        if vise.native.handle_valid(c.ped) then
-            local ok_e, there = call("ENTITY::DOES_ENTITY_EXIST", "h->b", c.ped)
-            if ok_e and there == true then
-                local ok, m = call("ENTITY::GET_ENTITY_MODEL", "h->u64", c.ped)
-                if ok and type(m) == "string" and m:upper() == model:upper() then
-                    return c
-                end
+        if M.valid(c.ped) then
+            local ok, m = call("ENTITY::GET_ENTITY_MODEL", "h->u64", c.ped)
+            if ok and type(m) == "string" and m:upper() == model:upper() then
+                return c
             end
         end
         V.outfit_release(c.coll)

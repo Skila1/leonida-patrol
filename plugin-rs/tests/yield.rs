@@ -5,6 +5,8 @@ use leonida_rs::{ffi::NativeCtx, r#yield};
 use std::sync::Mutex;
 
 /// Where the patrol car (handle 1) and the traffic car (handle 2) are: y only, both at x = 0 unless moved.
+static MISSING: Mutex<u64> = Mutex::new(0);
+static DRIVER: Mutex<u64> = Mutex::new(3);
 static PATROL_Y: Mutex<f32> = Mutex::new(0.0);
 static CAR: Mutex<[f32; 2]> = Mutex::new([0.0, 30.0]);
 
@@ -15,7 +17,11 @@ fn pair(x: f32, y: f32) -> u64 {
 fn reply(native: u64, c: &mut NativeCtx) {
     let id = c.args[0]; // the low half of the handle: "02000…" is read as 2
     let car = *CAR.lock().unwrap();
-    if native == hash("ENTITY::GET_ENTITY_COORDS") {
+    if native == hash("ENTITY::DOES_ENTITY_EXIST") {
+        c.returns[0] = u64::from(id != *MISSING.lock().unwrap());
+    } else if native == hash("VEHICLE::GET_DRIVER_OF_VEHICLE") {
+        c.returns[0] = *DRIVER.lock().unwrap();
+    } else if native == hash("ENTITY::GET_ENTITY_COORDS") {
         c.returns[0] = if id == 2 { pair(car[0], car[1]) } else { pair(0.0, *PATROL_Y.lock().unwrap()) };
         c.returns[1] = u64::from(5.0f32.to_bits());
     } else if native == hash("ENTITY::GET_ENTITY_FORWARD_VECTOR") {
@@ -130,5 +136,23 @@ fn yield_round() {
     for bad in ["", "1 2 up 3", "nan 0 - 01000000000000000000000000000000 -", "1 0 lights 01000000000000000000000000000000 -"] {
         assert!(r#yield::parse_step(bad).is_none(), "{bad}");
     }
+    // A stale snapshot cannot keep braking a car or release it under a new driver.
+    assert_eq!(orders(&step(150.0, 0.3, "stop", &pairs)), halted);
+    *DRIVER.lock().unwrap() = 4;
+    assert!(orders(&step(150.3, 0.3, "stop", &pairs)).is_empty());
+    *DRIVER.lock().unwrap() = 3;
+    assert_eq!(orders(&step(151.0, 0.3, "stop", &pairs)), halted);
+    *MISSING.lock().unwrap() = 2;
+    host.send("lp.rs.yield.release", &format!("\"unload|{pairs}\""));
+    host.run(0.01);
+    let calls = take_calls();
+    assert!(calls.iter().all(|c| c.0 == hash("ENTITY::DOES_ENTITY_EXIST")));
+    for id in [1, 2, 3] {
+        *MISSING.lock().unwrap() = id;
+        assert!(orders(&step(180.0, 0.3, "stop", &pairs)).is_empty());
+    }
+    *MISSING.lock().unwrap() = 0;
+    host.send("lp.rs.yield.step", &format!("\"181 0.3 stop {me} {me} {pairs}\""));
+    assert!(step(182.0, 0.3, "-", "").is_empty());
     host.shutdown();
 }

@@ -126,11 +126,15 @@ mod tests {
 
     #[test]
     fn decodes_a_radio_clip() {
-        let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../LeonidaPatrol/scripts");
+        let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts");
         let data = wav(&clip(&scripts, "leonida_patrol/voice/jason/j_0.opus").unwrap()).expect("decode");
         let seconds = (data.len() - 44) as f64 / f64::from(RATE * 2);
         assert!(data.starts_with(b"RIFF") && seconds > 0.2 && seconds < 5.0, "{seconds}");
         assert!(data[44..].iter().any(|&b| b != 0));
+        for unit in 1..=5 {
+            let path = scripts.join(format!("leonida_patrol/voice/ch_u{unit}_1.opus"));
+            assert!(wav(&path).is_some(), "cannot decode {}", path.display());
+        }
         assert!(clip(&scripts, "../x.opus").is_none());
         assert!(clip(&scripts, "C:/x.opus").is_none());
     }

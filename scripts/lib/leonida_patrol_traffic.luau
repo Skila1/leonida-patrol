@@ -149,8 +149,8 @@ local function nearby_vehicles(me: string): { string }
         local h = buffer.readstring(mem, off, 16)
         if not seen[h] and vise.native.handle_valid(h) then
             seen[h] = true
-            local ok_e, exists = pcall(vise.native.call, "ENTITY::DOES_ENTITY_EXIST", "h->b", h)
-            if ok_e and exists == true then
+            -- Nearby arrays can still contain an entity we just deleted.
+            if valid(h) then
                 local ok_t, kind = pcall(vise.native.call, "ENTITY::GET_ENTITY_TYPE", "h->u32", h)
                 if ok_t and kind == 2 and not (V.shop_is_stashed ~= nil and V.shop_is_stashed(h)) then -- hidden shop cars
                     table.insert(list, h)
@@ -205,8 +205,8 @@ function V.nearby_peds(me: string): { string }
         local h = buffer.readstring(mem, off, 16)
         if h ~= me and not seen[h] and vise.native.handle_valid(h) then
             seen[h] = true
-            local ok_e, exists = pcall(vise.native.call, "ENTITY::DOES_ENTITY_EXIST", "h->b", h)
-            if ok_e and exists == true then
+            -- Nearby arrays can still contain an entity we just deleted.
+            if valid(h) then
                 local ok_t, kind = pcall(vise.native.call, "ENTITY::GET_ENTITY_TYPE", "h->u32", h)
                 if ok_t and kind == 1 then
                     table.insert(list, h)
@@ -495,7 +495,7 @@ C.OFFENSES = {
         applies = function(r: Record, kind: any): boolean return r.insurance ~= "Valid" end },
     { text = "Expired registration", fine = 100, proof = "plate_run",
         applies = function(r: Record, kind: any): boolean return r.registration ~= "Valid" end },
-    { text = "Open container", fine = 200, proof = "searched",
+    { text = "Open container", fine = 200, proof = "search_ok",
         applies = function(r: Record, kind: any): boolean
             return r.contraband ~= nil and not r.contraband.arrest
         end },

@@ -83,12 +83,27 @@ fn parse_release(text: &str) -> Option<Order> {
 
 #[derive(Clone, Copy)]
 struct Natives {
+    exists: u64,
+    driver: u64,
     coords: u64,
     forward: u64,
     speed: u64,
     drive_to: u64,
     wander: u64,
     halt: u64,
+}
+
+// Luau filters known deletions. Ambient cars may still despawn or change
+// drivers before the queued event reaches the plugin tick.
+fn exists(host: &Host, n: &Natives, entity: Entity) -> bool {
+    entity != [0, 0] && invoke(host, n.exists, &entity).is_some_and(|r| r[0] & 0xff != 0)
+}
+
+fn same_driver(host: &Host, n: &Natives, car: &Car) -> bool {
+    let Some(drv) = car.drv else { return false };
+    exists(host, n, car.veh)
+        && invoke(host, n.driver, &car.veh).is_some_and(|r| [r[0], r[1]] == drv)
+        && exists(host, n, drv)
 }
 
 struct Held {
@@ -117,7 +132,8 @@ pub struct State {
 
 fn xyz(host: &Host, hash: u64, args: &[u64]) -> Option<[f32; 3]> {
     let r = invoke(host, hash, args)?;
-    Some([f32::from_bits(r[0] as u32), f32::from_bits((r[0] >> 32) as u32), f32::from_bits(r[1] as u32)])
+    let v = [f32::from_bits(r[0] as u32), f32::from_bits((r[0] >> 32) as u32), f32::from_bits(r[1] as u32)];
+    v.iter().all(|x| x.is_finite()).then_some(v)
 }
 
 fn f(v: f32) -> u64 {
@@ -240,7 +256,7 @@ impl State {
                 continue;
             }
             let speed = invoke(host, n.speed, &c.veh).map_or(0.0, |r| f32::from_bits(r[0] as u32));
-            if speed.is_nan() || speed <= 1.0 {
+            if !speed.is_finite() || speed <= 1.0 {
                 continue;
             }
             let Some(v) = self.coords(host, n, c.veh) else { continue };
@@ -314,6 +330,8 @@ impl crate::Module for State {
 
     fn resolve(&mut self, host: &Host) -> Result<(), &'static str> {
         self.natives = Some(Natives {
+            exists: resolve(host, "ENTITY::DOES_ENTITY_EXIST")?,
+            driver: resolve(host, "VEHICLE::GET_DRIVER_OF_VEHICLE")?,
             coords: resolve(host, "ENTITY::GET_ENTITY_COORDS")?,
             forward: resolve(host, "ENTITY::GET_ENTITY_FORWARD_VECTOR")?,
             speed: resolve(host, "ENTITY::GET_ENTITY_SPEED")?,
@@ -332,24 +350,46 @@ impl crate::Module for State {
             _ => Some(Order::Reset),
         };
         match order {
-            Some(order) => self.queue.push(order),
+            Some(order) => {
+                // A newer snapshot or release supersedes a pending traffic scan.
+                if matches!(self.queue.last(), Some(Order::Step(_))) {
+                    self.queue.pop();
+                }
+                self.queue.push(order);
+            }
             None => log(host, "leonida_rs: bad yield request ignored"),
         }
     }
 
-    // shortcut: a handle deleted between Luau's message and this tick is not caught (our own cars are
-    // never in it); if an order ever faults, have Luau send an abort as the teleport does.
     fn tick(&mut self, host: &Host, _dt: f64) {
         let Some(n) = self.natives else { return };
         for order in std::mem::take(&mut self.queue) {
             match order {
-                Order::Step(s) => {
+                Order::Step(mut s) => {
+                    self.cool.retain(|_, t| s.now - *t <= AGAIN_S);
+                    if s.src.is_none() && (self.held.is_empty() || s.cars.is_empty()) {
+                        s.cars.clear();
+                    } else if !exists(host, &n, s.me)
+                        || s.src.is_some_and(|(src, _)| !exists(host, &n, src))
+                    {
+                        s.src = None;
+                        s.cars.clear();
+                    } else {
+                        s.cars.retain(|c| {
+                            c.drv != Some(s.me) && !s.src.is_some_and(|(src, _)| src == c.veh)
+                                && self.held.get(&c.veh).is_none_or(|y| Some(y.drv) == c.drv)
+                                && same_driver(host, &n, c)
+                        });
+                    }
+                    self.due.retain(|veh, _| s.cars.iter().any(|c| c.veh == *veh));
                     self.step(host, &n, &s);
                     self.answer(host, &s.cars);
                 }
                 Order::Release(why, cars) => {
                     for c in &cars {
-                        self.release(host, &n, c, &why);
+                        if self.held.contains_key(&c.veh) && same_driver(host, &n, c) {
+                            self.release(host, &n, c, &why);
+                        }
                     }
                     self.held.clear();
                     self.due.clear();
