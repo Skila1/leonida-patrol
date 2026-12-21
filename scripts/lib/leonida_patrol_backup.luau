@@ -337,7 +337,7 @@ return function(M: any)
         return r == true
     end
 
-    function V.roadside(x: number, y: number, z: number, fx: number, fy: number, ahead: number): (number, number, number, number, number?)
+    function V.roadside(x: number, y: number, z: number, fx: number, fy: number, ahead: number): (number, number, number, number, number?, boolean)
         local bx, by = x + fx * ahead, y + fy * ahead
         local pt = road_node(bx, by, z)
         local dot = 0.0
@@ -349,16 +349,19 @@ return function(M: any)
                 fx, fy = if dot < 0 then -rx else rx, if dot < 0 then -ry else ry
             end
         end
+        if pt ~= nil and (math.abs(pt[3] - z) >= 6 or math.abs(dot) < 0.88) and ahead > 0 then
+            return bx, by, fx, fy, nil, false
+        end
         if V.edge_broken or on_road(bx, by, z) ~= true then
             log("pull aside: the point ahead is not on a road for the game, fixed offset")
-            return bx, by, fx, fy, nil
+            return bx, by, fx, fy, nil, false
         end
         local edge: number? = nil
         local seen = {} -- "+" on the road, "-" off it, one per step (the log shows what the native said)
         for r = C.PULL_EDGE_STEP_M, C.PULL_EDGE_MAX_M, C.PULL_EDGE_STEP_M do
             local on = on_road(bx + fy * r, by - fx * r, z)
             if on == nil then
-                return bx, by, fx, fy, nil
+                return bx, by, fx, fy, nil, false
             end
             table.insert(seen, if on then "+" else "-")
             if not on then
@@ -368,14 +371,66 @@ return function(M: any)
         end
         if edge == nil then
             log("pull aside: no road edge within " .. C.PULL_EDGE_MAX_M .. " m: " .. table.concat(seen))
-            return bx, by, fx, fy, nil
+            return bx, by, fx, fy, nil, true
         end
         -- the car's middle just inside the edge: its right wheels on the shoulder or against the kerb
         local right = math.max((edge :: number) - C.PULL_EDGE_GAP_M, 0)
         log(string.format("pull aside: road edge %.1f m right (%s), parking %.1f m right, road node agrees %.2f",
             edge :: number, table.concat(seen), right, dot))
-        return bx + fy * right, by - fx * right, fx, fy, right
+        return bx + fy * right, by - fx * right, fx, fy, right, true
     end
+
+    -- Check several forward sections. A usable shoulder continues along the
+    -- road and leaves room behind the stopped car for a patrol vehicle.
+    function V.pull_spot(veh: string, x: number, y: number, z: number, fx: number, fy: number, ahead: number)
+        local traffic = {}
+        if V.tick_me then
+            for _, other in V.nearby_vehicles(V.tick_me) do
+                if other ~= veh then
+                    local ox, oy, oz = pos(other)
+                    if ox and math.abs(oz - z) < 3 then table.insert(traffic, {ox, oy}) end
+                end
+            end
+        end
+        local function clear(tx: number, ty: number, hx: number, hy: number): boolean
+            for _, other in traffic do
+                local dx, dy = other[1] - tx, other[2] - ty
+                local along = dx * hx + dy * hy
+                if along > -10 and along < 6 and math.abs(dx * hy - dy * hx) < 2.6 then return false end
+            end
+            return true
+        end
+        local fallback = nil
+        for _, offset in {0, 9, 18, 27} do
+            local dist = ahead + offset
+            local tx, ty, hx, hy, right, usable = V.roadside(x, y, z, fx, fy, dist)
+            if not usable then continue end
+            if right == nil then
+                -- Wide road with no measured edge. Only use a verified strip of road.
+                local r = C.PULL_ASIDE_RIGHT_M
+                local ax, ay = tx + hy * r, ty - hx * r
+                if not fallback and on_road(ax, ay, z) and clear(ax, ay, hx, hy) then
+                    fallback = {ax, ay, hx, hy, r, dist}
+                end
+                continue
+            end
+            if right > math.min(9, dist * 0.45) or not clear(tx, ty, hx, hy) then continue end
+            local continuous = true
+            for _, delta in {-6, 4} do
+                local ax, ay = tx + hx * delta, ty + hy * delta
+                if not on_road(ax - hy * 0.6, ay + hx * 0.6, z)
+                    or on_road(ax + hy * 2, ay - hx * 2, z) ~= false then
+                    continuous = false
+                    break
+                end
+            end
+            if continuous then return tx, ty, hx, hy, right, dist end
+        end
+        if fallback then return table.unpack(fallback) end
+        return nil
+    end
+
+
 
     -- a road point around the suspect, ahead of them first; the unit faces their way. Second result: it is ahead of them
     local function ring_spot(me: string, suspect: string, own: string): ({ number }?, boolean)

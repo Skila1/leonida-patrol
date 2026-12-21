@@ -38,30 +38,32 @@ return function(M: any)
 
     local function paint(p: any)
         local D = V.UI.draw
-        local x, y, w = 54, 90, 600
+        -- A narrow list near the subject, within the central 16:9 safe area
+        -- even on ultrawide displays. The centre and the document card stay clear.
         local n = math.min(limit, #p.rows)
-        local h = 124 + 50 * n
-        D.round_rect(x, y, w, h, 12, C.G_L)
-        D.rect(x, y, w, 4, C.G_P)
-        V.put(p.title, x + 24, y + 25, 23, "condensed", C.G_W, nil, w - 146)
-        V.put(p.row .. " / " .. #p.rows, x + w - 24, y + 29, 16, "bold", C.G_M, "right")
+        local w, h = 384, 80 + n * 34
+        local x = math.max(16, (D.width() - 1920) / 2 + 184)
+        local y = math.floor((D.height() - h) / 2)
+        D.round_rect(x, y, w, h, 8, {8, 19, 29, 0.85})
+        D.rect(x, y, 3, 39, C.G_C)
+        V.put(p.title, x + 14, y + 12, 16, "condensed", C.G_W, nil, w - 98)
+        V.put(p.row .. " / " .. #p.rows, x + w - 14, y + 13, 13, "bold", C.G_M, "right")
         for j = 0, n - 1 do
             local i = p.first + j
             local row = p.rows[i]
             local active = p.row == i
-            local ink = if not enabled(row) then C.G_M elseif active then C.G_INK else C.G_W
-            local top = y + 68 + 50 * j
-            if active then D.round_rect(x + 12, top, w - 24, 46, 6, C.G_P) end
+            local ink = if not enabled(row) then {135, 150, 163, 0.75} elseif active then C.G_INK else C.G_W
+            local top = y + 42 + 34 * j
+            if active then D.round_rect(x + 6, top, w - 12, 32, 4, C.G_W) end
             local text = label(row)
             local mark = p.history.marks[text]
-            V.put(text, x + 27, top + 13, 17, "condensed", ink, nil, if mark then w - 150 else w - 62)
-            if mark then
-                V.put(mark, x + w - 27, top + 16, 13, "bold", if active then C.G_INK else C.G_C, "right")
-            end
+            V.put(if active then (if V.pad then "A" else ">") else "·", x + 18, top+9, 13, "bold", ink)
+            V.put(text, x + 40, top + 9, 14, "condensed", ink, nil, if mark then w - 121 else w - 53)
+            if mark then V.put(mark, x+w-14, top+11, 11, "bold", if active then C.G_INK else C.G_C, "right") end
         end
-        V.put(if V.pad then "D-pad / stick   Move       A   Select       B   Back"
-            else "Arrows   Move       Enter   Select       Backspace   Back",
-            x + 24, y + h - 35, 14, "bold", C.G_M, nil, w - 48)
+        V.put(if V.pad then "D-pad   Move      A   Select      B   Back"
+            else "Arrows   Move      Enter   Select      Backspace   Back",
+            x + 14, y + h - 24, 12, "bold", C.G_M, nil, w - 28)
     end
 
     local function update(p: any): boolean
@@ -95,7 +97,7 @@ return function(M: any)
     local function draw(p: any, top: boolean)
         if not top or p ~= V.sync_list or p.done then return end
         p.first = math.clamp(p.row - limit + 1, 1, math.max(1, #p.rows - limit + 1))
-        local key = tostring(p.row) .. (if V.pad then "p" else "k")
+        local key = tostring(p.row) .. (if V.pad then "p" else "k") .. tostring(V.UI.draw.width())
         V.record_list(p, key, paint)
         p.visible, p.drawn = p.row, true
         local text = label(p.rows[p.row])

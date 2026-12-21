@@ -35,9 +35,8 @@ return function(M: any)
     C.ARREST_VIC = 0x9BD7A810 -- stand_arrest_v1_vic
     C.ARREST_ATT = 0x70DE28AD -- stand_arrest_v1_att
 
-    -- stand_arrest_v1 starts both from one layout: the person this far right / ahead of the officer,
-    -- turned by this many degrees (values from github.com/ItsMK1/florinida-fr)
-    C.ARREST_SIDE, C.ARREST_AHEAD, C.ARREST_TURN = -0.16349, 0.16430, 91.38
+    -- Officer directly behind the suspect, within reach of the wrists.
+    C.ARREST_AHEAD = 0.62
     C.UNARMED = 0xA2719263
     C.BONE_R, C.BONE_L = 0xB35ABA83, 0xA49BBD43 -- SKEL_R_Hand, SKEL_L_Hand
     C.CUFF_MODEL = "prop_am_ped_handcuffs_01a"
@@ -244,19 +243,27 @@ return function(M: any)
         log(string.format("cuffs: %s call %s", if on then "on" else "off", if ok then "ok" else "FAILED"))
     end
 
-    -- put the person where the pair clip expects them
-    local function place(me: string, ped: string)
-        local mx, my = pos(me)
+    -- Root motion can move the officer during the clip. Correct only visible drift,
+    -- keeping the ped's height and active tasks, and never move a seated subject.
+    local function place(me: string, ped: string, adjust: boolean?): boolean
+        if vehicle_of(me) ~= nil or vehicle_of(ped) ~= nil then return false end
+        local mx, my, mz = pos(me)
         local px, py, pz = pos(ped)
         local ok, hdg = call("ENTITY::GET_ENTITY_HEADING", "h->f32", me)
-        if not ok or type(hdg) ~= "number" or mx == nil or px == nil then
-            return
+        if not ok or type(hdg) ~= "number" or mx == nil or px == nil
+            or math.abs(mz - pz) > 0.75 or (mx - px)^2 + (my - py)^2 > 9 then return false end
+        local facing, fx, fy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", me)
+        if not facing or type(fx) ~= "number" or type(fy) ~= "number" then return false end
+        local dx = mx + C.ARREST_AHEAD * fx - px
+        local dy = my + C.ARREST_AHEAD * fy - py
+        local gap = math.sqrt(dx * dx + dy * dy)
+        if not adjust or gap > 0.12 then
+            local scale = if adjust then math.min(1, 0.16 / gap) else 1
+            call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", "h,v3,b,b,b,f32->", ped,
+                px + dx * scale, py + dy * scale, pz, true, true, false, 0.0)
         end
-        local h = math.rad(hdg)
-        local x = (mx :: number) + C.ARREST_SIDE * math.cos(h) - C.ARREST_AHEAD * math.sin(h)
-        local y = (my :: number) + C.ARREST_SIDE * math.sin(h) + C.ARREST_AHEAD * math.cos(h)
-        call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", "h,v3,b,b,b,f32->", ped, x, y, pz, false, false, false, 0.0)
-        call("ENTITY::SET_ENTITY_HEADING", "h,f32->", ped, (hdg + C.ARREST_TURN) % 360)
+        call("ENTITY::SET_ENTITY_HEADING", "h,f32->", ped, hdg)
+        return true
     end
 
     -- where the wrists are now, in the person's own frame, and the right hand's bone
@@ -277,14 +284,13 @@ return function(M: any)
             bone = bone or b
         end
         local px, py, pz = pos(ped)
-        local ok, hdg = call("ENTITY::GET_ENTITY_HEADING", "h->f32", ped)
-        if not ok or type(hdg) ~= "number" or px == nil then
+        local ok, fx, fy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", ped)
+        if not ok or type(fx) ~= "number" or type(fy) ~= "number" or px == nil then
             return nil
         end
-        local h = math.rad(hdg)
         local dx = (at[1][1] + at[2][1]) / 2 - (px :: number)
         local dy = (at[1][2] + at[2][2]) / 2 - (py :: number)
-        return dx * math.cos(h) + dy * math.sin(h), -dx * math.sin(h) + dy * math.cos(h),
+        return dx * fy - dy * fx, dx * fx + dy * fy,
             (at[1][3] + at[2][3]) / 2 - (pz :: number), bone
     end
 
@@ -365,7 +371,7 @@ return function(M: any)
             V.cuff_props[ped] = { t = 0 }
         end
         local e = V.cuff_want[ped]
-        if e ~= nil and e.att then
+        if e ~= nil and e.att and valid(e.me) then
             release_officer(e.me)
         end
         V.cuff_want[ped] = nil
@@ -374,7 +380,7 @@ return function(M: any)
     end
 
     -- diagnosis only: where both stand; head_diff = way to the person from the officer's facing,
-    -- turn = person's heading minus the officer's (place() sets C.ARREST_TURN)
+    -- turn = person's heading minus the officer's (target zero)
     local function log_pos(t: number, me: string, ped: string)
         local mx, my, mz = pos(me)
         local px, py, pz = pos(ped)
@@ -384,6 +390,7 @@ return function(M: any)
             log(string.format("arrest pos: t=%.1f unreadable", t))
             return
         end
+        mh, ph = math.deg(mh), math.deg(ph)
         local to = math.deg(math.atan2((mx :: number) - (px :: number), (py :: number) - (my :: number)))
         log(string.format("arrest pos: t=%.1f dist=%.2f head_diff=%.0f turn=%.0f officer=%.2f,%.2f,%.2f person=%.2f,%.2f,%.2f",
             t, dist_between(me, ped), (to - mh + 180) % 360 - 180, (ph - mh + 180) % 360 - 180,
@@ -427,6 +434,8 @@ return function(M: any)
         if e.stage == "wait" then
             if vehicle_of(ped) == nil then
                 e.stage, e.t = "settle", 0
+            elseif e.t > 12 then
+                finish(ped)
             elseif not e.asked then
                 -- no pulling out: jacking him with TASK_ENTER_VEHICLE put the officer in the driver seat (in game)
                 e.asked, e.exits = true, true
@@ -454,7 +463,8 @@ return function(M: any)
         elseif e.stage == "load" then
             local ok, loaded = call("STREAMING::HAS_ANIM_DICT_LOADED", "u32->b", C.ARREST_DICT)
             if ok and loaded then
-                local near = on_foot and dist_between(me, ped) < 3
+                local near = on_foot and vehicle_of(ped) == nil and dist_between(me, ped) < 3
+                if not near then finish(ped) return end
                 -- the gun goes away first, the clips start C.ARREST_HOLSTER_S later
                 if near and e.holster_t == nil then
                     log_weapon("before", me)
@@ -476,13 +486,13 @@ return function(M: any)
                     tostring(on_foot), dist_between(me, ped)))
                 log_weapon("at clip start", me)
                 if near then
-                    log_pos(-C.ARREST_HOLSTER_S, me, ped) -- did the early turn stick? (turn should be C.ARREST_TURN)
-                    place(me, ped) -- the person is set in front of the hands
+                    log_pos(-C.ARREST_HOLSTER_S, me, ped)
+                    if not place(me, ped) then finish(ped) return end
                 end
                 log_pos(0, me, ped)
                 local vic = play(ped, C.ARREST_DICT, C.ARREST_VIC, 6033, 0)
                 local att = on_foot and dist_between(me, ped) < 3 and play(me, C.ARREST_DICT, C.ARREST_ATT, 6033, 0)
-                e.att, e.me = att, me
+                e.att, e.me, e.paired = att, me, att and vic
                 log(string.format("arrest anim: person %s, officer %s", tostring(vic), tostring(att)))
                 e.stage, e.t = "play", 0
             elseif e.t > C.ARREST_LOAD_S then
@@ -492,7 +502,15 @@ return function(M: any)
         elseif e.t >= C.ARREST_ANIM_S then
             finish(ped)
         else
+            if e.att and (not on_foot or e.me ~= me or vehicle_of(ped) ~= nil) then
+                finish(ped)
+                return
+            end
             if e.att then
+                if e.paired and e.t < C.ARREST_ANIM_S - 0.45 and e.t >= (e.align_at or 0) then
+                    e.align_at = e.t + 0.08
+                    if not place(me, ped, true) then e.paired = false end
+                end
                 V.ai("apart", "ENTITY::SET_ENTITY_NO_COLLISION_ENTITY", "h,h,b->", me, ped, true)
             end
             -- does the game really run the clip? (flag bit 0 must be set, else it always says no)

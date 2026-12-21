@@ -142,14 +142,14 @@ C.STYLE_EMERGENCY = C.STYLE_RUSHED
 C.STYLE_FLEE = 1074530860
 -- suspect flight: the style of the game's own flee mission (Library Driving-calls.csv, dirtracermallrobbery)
 C.STYLE_SUSPECT = 0x00100014
-C.PULL_ASIDE_RIGHT_M = 5.0 -- how far right of its lane a stopped car parks when the road edge is not found
+C.PULL_ASIDE_RIGHT_M = 3.5 -- how far right of its lane a stopped car parks when the road edge is not found
 C.PULL_EDGE_STEP_M, C.PULL_EDGE_MAX_M = 0.5, 12.0 -- road edge search to the right (V.roadside)
-C.PULL_EDGE_GAP_M = 0.3 -- the car's middle this far inside the road edge: the right wheels are on the shoulder
-C.PULL_SPEED, C.PULL_STOP_M = 6.0, 3.0 -- drive to the spot slowly; a tight stop range made the AI shunt back and forth
-C.PULL_TRIES = 0 -- no second manoeuvre: in game (2026-12-19) the retries drove into other cars
+C.PULL_EDGE_GAP_M = 0.8 -- the car's middle this far inside the road edge: the right wheels are on the shoulder
+C.PULL_SPEED, C.PULL_STOP_M = 6.0, 1.5 -- drive to the spot slowly; a tight stop range made the AI shunt back and forth
+C.PULL_TRIES = 1 -- only after missing a clear curb, never after an obstruction
 C.PULL_AHEAD_CAR_M = 4.0 -- another car this close in front of the moving car: stop at once
-C.PULL_STALL_S = 1.5 -- no progress (ahead or right) for this long: blocked, the spot reached is kept
-C.PULL_WAIT_S = 10 -- one try may take this long
+C.PULL_STALL_S = 5.0 -- no progress (ahead or right) for this long: blocked, the spot reached is kept
+C.PULL_WAIT_S = 15 -- one try may take this long
 C.PULL_AHEAD_MIN_M = 15.0 -- room for the patrol car behind it
 C.PULL_NEAR_M = 4.0 -- this close to the target counts as arrived
 C.PULL_OK_RIGHT_M = 1.0 -- missed the spot by more than this to the right = still in the lane, steer again
@@ -673,6 +673,7 @@ type Prisoner = {
     blip: number?,
     timer: number,
     seat_try: number,
+    car: string?, seat: number?, retry: number?, evidence: any?,
     name: string,
     case: any?, -- charges for court (lib/leonida_patrol_career.luau)
 }
@@ -921,36 +922,20 @@ end
 function V.pull_aside(s: any): boolean
     local veh, drv = s.vehicle, s.driver
     local x, y, z = pos(veh)
-    local p = s.pull
-    local retry = p ~= nil and p.retried
-    local fx, fy, ahead
-    if retry then
-        fx, fy, ahead = p.fx, p.fy, 10.0
-    else
-        local ok, hx, hy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", veh)
-        if ok and type(hx) == "number" and type(hy) == "number" then
-            fx, fy = hx, hy
-        end
-        ahead = math.clamp(speed(veh) * 2, C.PULL_AHEAD_MIN_M, 30)
-    end
-    if x == nil or fx == nil then
+    local tries = if s.pull then s.pull.tries or 0 else 0
+    local ok, fx, fy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", veh)
+    if not ok or not x or type(fx) ~= "number" or type(fy) ~= "number" then return false end
+    local ahead = math.clamp(speed(veh) * 2.5, C.PULL_AHEAD_MIN_M, 30)
+    local tx, ty, rfx, rfy, right, distance = V.pull_spot(veh, x, y, z, fx, fy, ahead)
+    if not tx then
+        log("pull aside: no clear roadside destination")
         return false
     end
-    local tx, ty, rfx, rfy, right = V.roadside(x :: number, y :: number, z :: number, fx, fy, ahead)
-    if right == nil then
-        right = if retry then math.clamp(p.want - V.lateral(x :: number, y :: number, p.x, p.y, p.fx, p.fy), 1.5, C.PULL_ASIDE_RIGHT_M)
-            else C.PULL_ASIDE_RIGHT_M
-        tx, ty = V.pull_target(x :: number, y :: number, rfx, rfy, ahead, right :: number)
-    end
-    if retry then
-        p.tx, p.ty = tx, ty
-    else
-        local v, yielding = speed(veh), V.yielding[veh] ~= nil
-        local want = V.lateral(tx, ty, x :: number, y :: number, rfx, rfy)
-        -- sent to the kerb by yield, or already at the edge: "not moved right" says nothing, never push it further
-        s.pull = { x = x, y = y, fx = rfx, fy = rfy, tx = tx, ty = ty, want = want, skip = yielding or want < C.PULL_OK_RIGHT_M }
-        log(string.format("pull aside: from %.1f m/s, was yielding %s", v, tostring(yielding)))
-    end
+    ahead = distance
+    local want = V.lateral(tx, ty, x, y, rfx, rfy)
+    s.pull = { x = x, y = y, fx = rfx, fy = rfy, tx = tx, ty = ty, want = want,
+        tries = tries, retried = tries > 0, skip = want < C.PULL_OK_RIGHT_M }
+    call("VEHICLE::SET_VEHICLE_HANDBRAKE", "h,b->", veh, false)
     V.keep_driver(drv, true)
     local done = V.ai("pull", "TASK::TASK_VEHICLE_DRIVE_TO_COORD", "h,h,v3,f32,i32,u64,i32,f32,f32->",
         drv, veh, tx, ty, z :: number, C.PULL_SPEED, 1, 0, C.STYLE_NORMAL, C.PULL_STOP_M, 12.0)
@@ -1118,7 +1103,7 @@ local function clear_stop(release: boolean)
         end
     end
     -- the car was ours (mission entity): hand it back unless it is being driven on
-    if not s.foot and s.vehicle ~= s.driver and valid(s.vehicle)
+    if not s.foot and s.vehicle ~= s.driver and valid(s.vehicle) and not V.case_car(s.vehicle)
         and not (release and valid(s.driver) and not is_dead(s.driver)) then
         call("ENTITY::SET_ENTITY_AS_NO_LONGER_NEEDED", "buf->", handle_buf(s.vehicle))
     end
@@ -1245,6 +1230,7 @@ function V.cuff(s: Stop)
     if s.cuffed then
         return
     end
+    if V.following == s then V.following = nil end
     if V.try_resist ~= nil and V.try_resist(s) then
         return -- broke free and runs (lib/leonida_patrol_extras.luau)
     end
@@ -1289,23 +1275,19 @@ local function finish_with_arrest(s: Stop)
         V.note("arrest", false)
     end
     take_into_custody(s.driver, r.name, case)
-    if not s.foot then
-        V.last_arrest_car = s.vehicle -- a tow truck can still be called for it
-    end
+    local p = prisoners[#prisoners]
+    V.retain_car(s, p)
     V.say({ "j_custody", "custody" })
-    hint("ARREST", r.name .. " is cuffed and follows you. Get in your car: they get in too. Then drive to the station. Or call transport (" .. ctl("transport") .. ").", 9)
+    hint("ARREST", r.name .. " follows you. Use " .. ctl("stop") .. " beside your patrol car to seat them, or get in. "
+        .. (if p.evidence then "Return to the stopped vehicle for passengers and evidence." else "Drive to a station or request transport."), 10)
     clear_stop(false)
-    -- the car stays where it is; leave it to the game
-    if not s.foot then
-        call("ENTITY::SET_VEHICLE_AS_NO_LONGER_NEEDED", "buf->", handle_buf(s.vehicle))
-    end
+    return p
 end
 
 -- cuffed -> straight into the transport, without walking them to your car
 function V.arrest_to_transport(s: Stop)
-    finish_with_arrest(s)
-    local p = prisoners[#prisoners] -- the one just taken into custody
-    V.send_transport(p)
+    local p = finish_with_arrest(s)
+    if p then V.send_transport(p) end
 end
 
 -- A citation no longer ends the stop (user wish 2026-12-13): several can be written, each offence once. The stop ends
@@ -2150,7 +2132,11 @@ local function try_pull_over(me: string)
         s.pull = nil
         s.ai_ok = V.pull_aside(s)
         s.held = false
-        if not s.ai_ok then
+        if not s.ai_ok and s.pull == nil then
+            s.stage = "locate"
+            hint("TRAFFIC STOP", "No clear shoulder here. Follow them past the junction and signal again.", 5)
+            return
+        elseif not s.ai_ok then
             hold_vehicle(s.vehicle)
             s.held = true
         end
@@ -2597,6 +2583,7 @@ local function set_duty(me: string, on: boolean)
         V.say({ "j_on_duty", "on_duty" })
     else
         V.take_off_uniform()
+        V.release_cases()
         clear_stop(true)
         for _, p in prisoners do
             free_prisoner(p)
@@ -3404,7 +3391,7 @@ local function update_stop(me: string, dt: number)
             log(string.format("pull aside: stopped %.1f m ahead, %.1f m right, %.1f m short, heading %.2f, after %.0f s%s",
                 along, lat, left, aligned, s.timer, if p.retried then string.format(" (try %d)", p.tries + 1) else ""))
             if lat < p.want - C.PULL_OK_RIGHT_M and not p.skip then
-                if (p.tries or 0) < C.PULL_TRIES then
+                if not s.held and (p.tries or 0) < C.PULL_TRIES then
                     p.retried, p.tries = true, (p.tries or 0) + 1
                     call("VEHICLE::SET_VEHICLE_HANDBRAKE", "h,b->", s.vehicle, false)
                     if V.pull_aside(s) then
@@ -3481,7 +3468,6 @@ local function seat_free(veh: string, seat: number): boolean
     return ok and free == true
 end
 
-C.SEATS = { 1, 2, 0 }
 C.TALK_M = 1.8 -- short, so a person next to the car does not hide "Search vehicle"
 C.SEARCH_CAR_M = 4 -- from the middle of the car
 
@@ -3541,7 +3527,7 @@ function V.search_vehicle(s: Stop, me: string, area: string, door: number)
     local x, y = pos(me)
     local cx, cy = pos(s.vehicle)
     if x ~= nil and cx ~= nil then
-        call("ENTITY::SET_ENTITY_HEADING", "h,f32->", me, math.deg(math.atan2(-((cx :: number) - (x :: number)), (cy :: number) - (y :: number))))
+        call("ENTITY::SET_ENTITY_HEADING", "h,f32->", me, math.atan2(-((cx :: number) - (x :: number)), (cy :: number) - (y :: number)))
     end
     call("VEHICLE::SET_VEHICLE_DOOR_OPEN", "h,i32,b,b->", s.vehicle, door, false, false) -- stays open
     V.ai("search", "TASK::TASK_START_SCENARIO_IN_PLACE_HASH", "h,u32,i32,b,u32,f32,b->", me, C.SEARCH_SCENARIO,
@@ -3557,6 +3543,7 @@ function V.search_tick(s: Stop, me: string, dt: number, d: number)
         return
     end
     job.left -= dt
+    if d > C.SEARCH_CAR_M + 3 then job.left = 1 end
     if job.left > 0 and d <= C.SEARCH_CAR_M + 3 then
         return
     end
@@ -3615,6 +3602,7 @@ function V.unload_prisoner(p: Prisoner)
     if vehicle_of(p.ped) ~= nil then
         call("PED::_WARP_PED_OUT_OF_VEHICLE", "h->", p.ped)
     end
+    p.car, p.seat = nil, nil
     p.stage = "escort"
     p.timer = 0
     p.task_timer = 99
@@ -3637,75 +3625,8 @@ local function update_prisoners(me: string, dt: number)
             p.timer += dt
             if V.cuffs_busy(p.ped) and p.stage ~= "transport" then
                 p.timer = 0 -- no new task over the running arrest
-            elseif p.stage == "cuffed" and not V.tasks_broken then
-                -- walk after the officer; get in once the officer sits in a car nearby
-                local d = dist_between(me, p.ped)
-                p.task_timer = (p.task_timer or 0) + dt
-                if my_car ~= nil and d < 30 then
-                    while p.seat_try <= #C.SEATS and not seat_free(my_car, C.SEATS[p.seat_try]) do
-                        p.seat_try += 1
-                    end
-                    if p.seat_try <= #C.SEATS then
-                        task_call("TASK::TASK_ENTER_VEHICLE", "h,h,i32,i32,f32,i32->",
-                            p.ped, my_car, 15000, C.SEATS[p.seat_try], 2.0, 1)
-                        p.stage = "boarding"
-                        p.timer = 0
-                        hint("PRISONER", p.name .. " is getting into your car.", 3)
-                    end
-                elseif (p.task_timer :: number) > 2.5 and d < 60 then
-                    p.task_timer = 0
-                    prisoner_follow(p, me)
-                end
-            elseif p.stage == "boarding" then
-                local ok_in, inside = call("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", p.ped, false, false, false)
-                if ok_in and inside then
-                    p.stage = "loading"
-                    p.timer = 2 -- the loading stage confirms it at once
-                elseif my_car == nil then
-                    p.stage = "cuffed" -- the officer got out again: follow
-                    p.task_timer = 99
-                elseif p.timer > 15 then
-                    -- walking in did not work: seat them directly
-                    call("PED::SET_PED_INTO_VEHICLE", "h,h,i32->", p.ped, my_car, C.SEATS[p.seat_try])
-                    p.stage = "loading"
-                    p.timer = 0
-                    log("prisoner seated directly after 15 s")
-                end
-            elseif p.stage == "cuffed" then
-                if my_car ~= nil and dist_between(me, p.ped) < C.LOAD_IN_CAR_M then
-                    -- find a free seat and put the prisoner in it
-                    while p.seat_try <= #C.SEATS and not seat_free(my_car, C.SEATS[p.seat_try]) do
-                        p.seat_try += 1
-                    end
-                    if p.seat_try <= #C.SEATS then
-                        call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", p.ped, false)
-                        call("PED::SET_PED_INTO_VEHICLE", "h,h,i32->", p.ped, my_car, C.SEATS[p.seat_try])
-                        p.stage = "loading"
-                        p.timer = 0
-                    end
-                end
-            elseif p.stage == "loading" then
-                if p.timer > 1.0 then
-                    local ok_in, inside = call("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", p.ped, false, false, false)
-                    if ok_in and inside then
-                        p.stage = "in_car"
-                        if #stations > 0 then
-                            hint("PRISONER", p.name .. " is in your car. Drive to any of your stations.", 6)
-                        else
-                            hint("PRISONER", p.name .. " is in your car. No station set: call transport (" .. ctl("transport") .. ").", 6)
-                        end
-                    else
-                        p.seat_try += 1 -- that seat did not work, try the next one
-                        if V.tasks_broken then
-                            call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", p.ped, true)
-                        end
-                        p.stage = "cuffed"
-                        if p.seat_try > #C.SEATS then
-                            p.seat_try = 1
-                            hint("PRISONER", "Could not seat the prisoner. Call transport (" .. ctl("transport") .. ").", 5)
-                        end
-                    end
-                end
+            elseif p.stage == "cuffed" or p.stage == "boarding" or p.stage == "loading" then
+                V.board_tick(p, me, my_car, dt)
             elseif p.stage == "in_car" then
                 local ok_in, inside = call("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", p.ped, false, false, false)
                 if ok_in and not inside then
@@ -3715,9 +3636,11 @@ local function update_prisoners(me: string, dt: number)
                         call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", p.ped, true)
                     end
                     p.stage = "cuffed"
+                    p.car, p.seat = nil, nil
                     p.seat_try = 1
                     p.task_timer = 99
-                elseif #stations > 0 and near_station(me) and (my_car == nil or speed(my_car) < 1.5) then
+                elseif #stations > 0 and near_station(me) and (my_car == nil or speed(my_car) < 1.5)
+                    and (not valid(p.car) or (dist_between(me,p.car) < 15 and speed(p.car) < 1.5)) then
                     V.unload_prisoner(p)
                 end
             elseif p.stage == "escort" then
@@ -3762,6 +3685,7 @@ function V.send_transport(p: Prisoner)
     if vehicle_of(p.ped) ~= nil and not V.ai("leave", "TASK::TASK_LEAVE_ANY_VEHICLE", "h,i32,i32->", p.ped, 0, 0) then
         call("PED::_WARP_PED_OUT_OF_VEHICLE", "h->", p.ped)
     end
+    p.car, p.seat = nil, nil
     p.stage, p.timer = "transport", 0
     V.request_van(p.ped, function()
         local i = table.find(prisoners, p)
@@ -3773,6 +3697,13 @@ function V.send_transport(p: Prisoner)
 end
 
 local function call_transport()
+    -- When both rear seats are occupied, collect the person still outside first.
+    for _, p in prisoners do
+        if p.stage == "cuffed" and not V.cuffs_busy(p.ped) then
+            V.send_transport(p)
+            return
+        end
+    end
     for _, p in prisoners do
         if p.stage == "cuffed" or p.stage == "in_car" or p.stage == "escort" then
             V.send_transport(p)
@@ -3781,6 +3712,11 @@ local function call_transport()
     end
     hint("DISPATCH", "You have no prisoner waiting for transport.", 4)
 end
+
+require("leonida_patrol_custody")({ V=V, C=C, call=call, valid=valid, distance=dist_between, vehicle=vehicle_of,
+    dead=is_dead, cop=is_cop_quiet, driver=driver_of, free=seat_free, task=task_call, follow=prisoner_follow,
+    begin=begin_stop, lock=lock_vehicle, speed=speed, buffer=handle_buf, log=log, hint=hint, ui=GameUI,
+    stop=function() return stop end, prisoners=function() return prisoners end })
 
 -- Patrol partner: talk to officers, ride together: lib/leonida_patrol_partner.luau
 require("leonida_patrol_partner")({ C = C, V = V, GameUI = GameUI, pick = pick, log = log, call = call, valid = valid, handle_buf = handle_buf, pos = pos, dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, is_cop_quiet = is_cop_quiet, hint = hint, follow_blip = follow_blip, remove_blip = V.remove_blip, remove_prompt = V.remove_prompt, task_call = task_call, officer_spots = V.officer_spots, scan_officers = V.scan_officers, seat_free = seat_free, stop = function() return stop end })
@@ -4142,6 +4078,7 @@ function V.unhex(t: any): string?
 end
 
 function V.kind_by_id(id: any): any
+    if id == "passenger" then return C.PASSENGER end
     for _, k in C.CALLOUTS do
         if k.id == id then
             return k
@@ -4164,7 +4101,10 @@ function V.save_work()
     if #prisoners > 0 then
         local list = {}
         for _, p in prisoners do
-            table.insert(list, { ped = V.hex(p.ped), stage = p.stage, name = p.name, seat_try = p.seat_try })
+            local e = p.evidence
+            table.insert(list, { ped = V.hex(p.ped), stage = p.stage, name = p.name, case = p.case,
+                seat = p.seat, car = if p.car then V.hex(p.car) else nil,
+                evidence = if e and not e.impounded then { car = V.hex(e.vehicle), record = e.record } else nil })
         end
         data.prisoners = list
     end
@@ -4239,8 +4179,15 @@ function V.load_work(me: string)
             if ped ~= nil and valid(ped) and not is_dead(ped) then
                 table.insert(prisoners, {
                     ped = ped, stage = pd.stage or "cuffed", blip = follow_blip(ped, C.COLOR_YELLOW, "prisoner"), timer = 0,
-                    seat_try = pd.seat_try or 1, name = pd.name or "Prisoner", task_timer = nil,
+                    seat_try = 1, name = pd.name or "Prisoner", task_timer = nil,
+                    car = V.unhex(pd.car), seat = pd.seat, case = pd.case,
                 })
+                if pd.evidence and pd.evidence.record then
+                    local car = V.unhex(pd.evidence.car)
+                    if valid(car) and not driver_of(car) then
+                        V.retain_car({ vehicle = car, driver = ped, record = pd.evidence.record }, prisoners[#prisoners])
+                    end
+                end
             end
         end
         if #prisoners > 0 then
@@ -4811,7 +4758,9 @@ V.tick_body = function(dt: number)
         if want_stop then
             want_stop = false
             local s = stop
-            if V.incident_key(me) then
+            if V.custody_key(me) then
+                -- On foot next to a squad car or a retained vehicle.
+            elseif V.incident_key(me) then
                 -- next to a witness, victim or second party of the call (or the abandoned car): their menu opened
             elseif s ~= nil and s.stage == "stopped" then
                 -- the game's TALK prompt hangs over the driver and is out of reach in tall
@@ -4890,6 +4839,7 @@ V.tick_body = function(dt: number)
         V.update_scene(me, step)
         V.update_incident(me, step)
         V.update_yield(me, step)
+        V.update_custody(me, step)
         V.update_command(me, step)
         V.update_native(me, step)
         V.update_radar(me, step)
@@ -5132,6 +5082,7 @@ local function cleanup(reason: string?)
             V.partner = nil
         end
     else
+        V.release_cases()
         clear_stop(true)
         for _, p in prisoners do
             free_prisoner(p)

@@ -15,7 +15,7 @@ local ui = {
     focus=function(p) assert(focused==nil) focused=p end,
     unfocus=function(p) assert(focused==p) focused=nil p:_closed() end,
     busy=function() return focused~=nil end,
-    draw={round_rect=function() end,rect=function() end},
+    draw={width=function() return 3840 end,height=function() return 1080 end,round_rect=function() end,rect=function() end},
 }
 local V={UI=ui,ui_ready=true,block_controls=function() end,put=function() end,
     record_list=function(p,_,paint) paint(p) end}
