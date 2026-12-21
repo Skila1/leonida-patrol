@@ -6,7 +6,7 @@ import sys
 
 root = Path(__file__).resolve().parents[1]
 modules = ["local modules = {}", "local function require(name) return modules[name] end"]
-for part in ("ownui", "outfit", "uniform", "screens", "interaction", "locker", "custody", "dispatch", "beat", "cad", "response"):
+for part in ("ownui", "outfit", "uniform", "screens", "interaction", "locker", "custody", "dispatch", "beat", "cad", "response", "partner", "supervisor"):
     name = "leonida_patrol_" + part
     source = (root / "scripts/lib" / (name + ".luau")).read_text(encoding="utf-8")
     modules.append(f'modules["{name}"] = (function()\n{source}\nend)()')
@@ -40,9 +40,9 @@ patrol += fragment(scene, "local function hook_offset", "local function tow_clea
 patrol += fragment(scene, "local function tow_clear", "local function hook_on")
 patrol += fragment(gate, "function V.near_gate", "local function gate_hint")
 patrol += "local function l3()\n" + fragment(main, 'if vise.input.pad_just_pressed("L3")', '        if key_hud()') + "end\n"
-for name in ("response.luau", "patrol.luau", "input.luau", "traffic.luau", "locker.luau", "interaction.luau", "custody.luau", "dispatch.luau"):
+for name in ("supervisor.luau", "response.luau", "patrol.luau", "input.luau", "traffic.luau", "locker.luau", "interaction.luau", "custody.luau", "dispatch.luau"):
     test = (root / "tests" / name).read_text(encoding="utf-8")
     with TemporaryDirectory() as tmp:
         script = Path(tmp) / name
-        script.write_text(test.replace("-- MODULES", "\n".join(modules)).replace("-- TALK", talk).replace("-- TRAFFIC", traffic).replace("-- CONTROLS", controls).replace("-- PATROL", patrol), encoding="utf-8")
+        script.write_text(test.replace("-- TALK", talk).replace("-- TRAFFIC", traffic).replace("-- CONTROLS", controls).replace("-- PATROL", patrol).replace("-- MODULES", "\n".join(modules)), encoding="utf-8")
         run([sys.argv[1] if len(sys.argv) > 1 else "luau", str(script)], check=True)

@@ -89,7 +89,15 @@ return function(M: any)
             end
             citizen=if free() and not M.vehicle(me) then closest(me) else nil
         end
-        if citizen and free() and not V.talk_stop and not V.cop_near and not M.vehicle(me)
+        V.near_citizen=citizen
+        local officer=V.cop_near
+        if officer and not V.talk_open and not V.cop_menu_open and not V.threat and not V.searching
+            and not M.vehicle(me) and V.prefer_officer(me,officer) then
+            V.talk_label,V.talk_stop="Talk to officer",true
+            V.open_talk=function() V.open_cop_menu(officer) end
+            return
+        end
+        if citizen and free() and not V.talk_stop and not M.vehicle(me)
             and live(citizen) and M.distance(me,citizen)<=2.9 then
             V.talk_label,V.talk_stop="Talk to citizen",true
             V.open_talk=function() V.citizen_key(me) end

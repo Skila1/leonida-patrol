@@ -8,6 +8,8 @@ yet: if something misbehaves, please open an issue with your `vise.log`.
 ## Unreleased
 
 ### Patrol and dispatch
+- Talk to nearby officers on foot or in stopped patrols, request a scene briefing and give field orders. On-duty officers recognize a fellow officer on scene.
+- Sergeant and higher ranks can receive supervisor requests, join the requesting officer on an investigation, take command or return the call to the unit.
 - Restore backup visibility and opacity after spawning and fitting vehicle parts. Add backup markers, driven approaches and crew exits.
 - Protect response crews from player damage. Keep them at the incident and clear the scene after more than 20 continuous seconds beyond 300 metres.
 - Automatically send three patrol cars during on-duty attacks. Senior Officers receive five cars plus SWAT and a helicopter crew. Check ongoing combat on reload and avoid dispatching another group for each hit.

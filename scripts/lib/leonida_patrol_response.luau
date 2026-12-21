@@ -34,7 +34,10 @@ return function(M)
                 if hurt and not (ok and attack) then
                     ok,attack=call("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY","h,h,b,b->b",me,h,true,true)
                 end
-                if ok and attack==true then table.insert(targets,h) end
+                if ok and attack==true then
+                    if V.field_cop and V.field_cop(h) then V.friendly_cop(me,h)
+                    else table.insert(targets,h) end
+                end
             end
         end
         return targets
@@ -345,7 +348,7 @@ return function(M)
         end
         for i,w in e.members do
             local h=w.handle
-            if not w.weapon or not live(h) then continue end
+            if not w.weapon or not live(h) or (V.field_directed and V.field_directed(h)) then continue end
             if not w.issued and e.arm<=0 and V.loadout_wait==nil and #V.native_jobs==0 then
                 e.arm=0.45
                 w.issued=V.native_give(h,w.weapon,{timeout=1.3,on_done=function()

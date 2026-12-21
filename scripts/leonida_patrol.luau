@@ -2312,6 +2312,7 @@ function V.cancel_respond(why: string?)
     if r == nil then
         return
     end
+    if r.kind.supervisor and V.supervision and not V.supervision.assisting then V.clear_supervisor() end
     V.remove_blip(r.blip)
     V.respond = nil
     V.clear_route()
@@ -2332,6 +2333,10 @@ function V.update_respond(me: string, dt: number)
     if r.timer > C.CALL_RESPOND_S then
         V.cancel_respond("You took too long. Call reassigned to another unit.")
         next_callout = rand_int(C.CALLOUT_MIN_S, C.CALLOUT_MAX_S)
+        return
+    end
+    if r.kind.supervisor then
+        V.supervisor_arrival(me,r,dt)
         return
     end
     -- a call on foot: the person is made at the place while the officer is still on the way, and waits there. Cars are
@@ -3732,7 +3737,7 @@ require("leonida_patrol_custody")({ V=V, C=C, call=call, valid=valid, distance=d
     stop=function() return stop end, prisoners=function() return prisoners end })
 
 -- Patrol partner: talk to officers, ride together: lib/leonida_patrol_partner.luau
-require("leonida_patrol_partner")({ C = C, V = V, GameUI = GameUI, pick = pick, log = log, call = call, valid = valid, handle_buf = handle_buf, pos = pos, dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, is_cop_quiet = is_cop_quiet, hint = hint, follow_blip = follow_blip, remove_blip = V.remove_blip, remove_prompt = V.remove_prompt, task_call = task_call, officer_spots = V.officer_spots, scan_officers = V.scan_officers, seat_free = seat_free, stop = function() return stop end })
+require("leonida_patrol_partner")({ C = C, V = V, speed=speed, driver=driver_of, GameUI = GameUI, pick = pick, log = log, call = call, valid = valid, handle_buf = handle_buf, pos = pos, dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, is_cop_quiet = is_cop_quiet, hint = hint, follow_blip = follow_blip, remove_blip = V.remove_blip, remove_prompt = V.remove_prompt, task_call = task_call, officer_spots = V.officer_spots, scan_officers = V.scan_officers, seat_free = seat_free, stop = function() return stop end })
 
 -- Backup unit and radio traffic: lib/leonida_patrol_backup.luau
 -- 2026-12-17: backup tasks, two pursuit units, transport officer, lane at any standing car, backup siren ; 2026-12-19: group, yield and shop dressing run in the Rust plugin; showroom without the part scan; measurement off ; 2026-12-19: backup driving runs in the Rust plugin ; measurement on again, into vise.log, GameUI parts timed; no native prompt groups (frame drops); command line stays beside document cards; lights without a hidden driver (test); command group back bottom right; command group removed again (lag); command group back, never polled; voice through the Rust plugin, group kept after a press; transport van with the emergency style and a calm pickup (modules reload only when this file changes)
@@ -3796,6 +3801,14 @@ local function update_dispatch(dt: number)
     end
     next_callout -= dt
     if next_callout <= 0 then
+        local request,location=V.supervisor_offer()
+        if request then
+            offer,offer_timer,V.offer_place=request,C.CALLOUT_ACCEPT_S,location
+            V.offer_toast=hint("SUPERVISOR REQUEST",request.brief.." Near "..location.name..".",offer_timer,
+                {key="accept",label="Assist officer"})
+            V.dispatch.transmit(request.supervisor,"Requesting a supervisor at "..location.name..". "..V.kind_by_id(request.id).title..".")
+            return
+        end
         offer = V.pick_kind()
         offer_timer = C.CALLOUT_ACCEPT_S
         local me = player_ped()
@@ -3914,10 +3927,11 @@ do
         duty=function() return on_duty end, stop=function() return stop end,
         prisoners=function() return prisoners end,
     }
-    services.buffer,services.mark=handle_buf,follow_blip
+    services.buffer,services.mark,services.speed=handle_buf,follow_blip,speed
     require("leonida_patrol_dispatch")(services)
     require("leonida_patrol_response")(services)
     require("leonida_patrol_beat")(services)
+    require("leonida_patrol_supervisor")(services) -- field orders and joint investigations
     require("leonida_patrol_cad")(services)
 end
 
@@ -3994,7 +4008,7 @@ local function update_hud(me: string)
             table.insert(lines, string.format("%s: drive to %s (%s)", r.kind.title, r.place.name, V.fmt_dist(d)))
             h.head = string.upper(r.kind.title)
             h.sub, h.dist = r.place.name, V.fmt_dist(d)
-            h.status = "Drive to the yellow marker"
+            h.status = if r.kind.supervisor and V.supervision and V.supervision.cop then "Talk to the officer at the white marker" else "Drive to the yellow marker"
             h.prompt = { key = "finish", label = "Cancel call" }
         elseif offer ~= nil then
             table.insert(lines, string.format("DISPATCH: %s  - %s to respond (%ds)", offer.title, ctl("accept"), math.ceil(offer_timer)))
@@ -4152,7 +4166,7 @@ function V.save_work()
     end
     local r = V.respond
     if r ~= nil and not r.kind.officerdown then -- not a dispatch kind: not restored after a reload
-        data.respond = { kind = r.kind.id, place = r.place, timer = r.timer }
+        data.respond = { kind = r.kind.id, place = r.place, timer = r.timer, supervisor=r.kind.supervisor }
     end
     if next(data) == nil then
         if not V.work_empty_saved then
@@ -4255,7 +4269,9 @@ function V.load_work(me: string)
         local pl = rd.place
         local id = GameUI.blip({ coords = { x = pl.x, y = pl.y, z = pl.z }, style = C.BLIP_STYLE_WAYPOINT,
             color = C.BLIP_YELLOW, icon = "callout" })
-        V.respond = { kind = V.kind_by_id(rd.kind), place = pl, blip = id, timer = rd.timer or 0 }
+        local kind=V.kind_by_id(rd.kind)
+        if rd.supervisor then kind=V.supervisor_kind(kind,rd.supervisor) end
+        V.respond = { kind = kind, place = pl, blip = id, timer = rd.timer or 0 }
         V.set_route(pl.x, pl.y, pl.z)
         table.insert(told, "the call")
     end
@@ -4816,7 +4832,11 @@ V.tick_body = function(dt: number)
         if want_stop then
             want_stop = false
             local s = stop
-            if V.custody_key(me) then
+            V.scan_cop_near(me)
+            local officer=V.cop_near
+            if officer and V.prefer_officer(me,officer) then
+                V.open_cop_menu(officer)
+            elseif V.custody_key(me) then
                 -- On foot next to a squad car or a retained vehicle.
             elseif V.incident_key(me) then
                 -- next to a witness, victim or second party of the call (or the abandoned car): their menu opened
@@ -4849,7 +4869,7 @@ V.tick_body = function(dt: number)
                 -- on foot next to a driver of the accident scene: its talk menu opened
             elseif V.citizen_key(me) then
                 -- Civilian contact takes priority over a vehicle behind the pedestrian.
-            elseif vehicle_of(me) == nil and V.cop_near ~= nil and valid(V.cop_near) then
+            elseif V.cop_near ~= nil and V.field_range(me,V.cop_near) then
                 V.open_cop_menu(V.cop_near :: string) -- on foot next to an officer: talk
             else
                 self_initiated_stop(me)
@@ -4907,6 +4927,7 @@ V.tick_body = function(dt: number)
         V.update_incident(me, step)
         V.update_yield(me, step)
         V.update_custody(me, step)
+        V.field_tick(me,step)
         V.street_tick(me,step)
         V.update_command(me, step)
         V.update_native(me, step)

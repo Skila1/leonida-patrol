@@ -38,7 +38,7 @@ return function(M: any)
 
     -- ---------------------------------------------------------------------------
     -- Patrol partner (2026-12-11): on duty and on foot, talk to an officer (game
-    -- TALK prompt, or the stop key within C.COP_TALK_M) and ask them to ride along.
+    -- TALK prompt or the stop key) and ask them to ride along.
     -- Rebuilt 2026-12-12: they join the player's ped group (leonida_patrol_group.luau)
     -- and the game's own AI makes them follow, get in, get out and fight. Our old
     -- follow / enter / cover orders overwrote each other and pulled the player out of
@@ -47,11 +47,10 @@ return function(M: any)
     V.partner = nil :: Partner?
     V.want_combat_test = false
     V.combat_test = nil :: any
-    V.cop_near = nil :: string? -- an officer on foot close enough to talk to
+    V.cop_near = nil :: string? -- nearest reachable officer
     V.cop_scan_timer = 0.0
     V.cop_menu_open = false
     V.want_dismiss = false
-    C.COP_TALK_M = 4
     C.PARTNER_ON = true -- false = officers no longer offer to ride along
     -- what the player reads when the partner is out of the group by themselves
     C.PARTNER_END = {
@@ -106,12 +105,15 @@ return function(M: any)
     end
 
     function V.open_cop_menu(cop: string)
-        if V.cop_menu_open or V.talk_open or not valid(cop) then
+        if V.cop_menu_open or V.talk_open or not V.field_range(V.tick_me,cop) then
             return
         end
         local p = V.partner
         local rows: { any } = {}
         local acts: { () -> () } = {}
+        V.friendly_cop(V.tick_me,cop)
+        local assigned=V.field_actions(cop,rows,acts)
+        rows[1]={text=rows[1],in_place="Briefed"}
         if p ~= nil and p.ped == cop then
             table.insert(rows, if p.waiting then "Come with me" else "Wait here")
             table.insert(acts, function()
@@ -123,9 +125,10 @@ return function(M: any)
             table.insert(acts, function()
                 V.release_partner(p.name .. " goes back to their beat.")
             end)
-        else
+        elseif not assigned then
             table.insert(rows, if p ~= nil then "Ride with me instead" else "Ride with me on patrol")
             table.insert(acts, function()
+                V.finish_order(cop)
                 V.take_partner(cop)
             end)
             table.insert(rows, "How's it going out here?")
@@ -133,14 +136,16 @@ return function(M: any)
                 hint("OFFICER", pick(C.COP_SMALL_TALK), 5)
             end)
         end
-        if V.senior() then
-            table.insert(rows, "Assign solo patrol")
-            table.insert(acts, function() V.solo_order(cop) end)
-        end
         table.insert(rows, "Never mind")
         local ok, err = GameUI.menu(rows, {
-            on_select = function(index: number)
-                V.cop_menu_open = false
+            title=if V.supervision and V.supervision.cop==cop then "Supervisor briefing" else "Patrol officer",
+            scope=cop,
+            on_select = function(index: number, _text: any, stay: boolean?)
+                V.cop_menu_open = stay==true
+                if not V.field_range(V.tick_me,cop) then
+                    hint("PATROL","The officer moved out of range.",3)
+                    return
+                end
                 local a = acts[index]
                 if a ~= nil then
                     a()
@@ -157,49 +162,41 @@ return function(M: any)
         end
     end
 
-    -- Officers to talk to: every one on foot within C.COP_PROMPT_M gets the game's
-    -- TALK prompt (the game shows it up close and on the LT lock-on), at most
-    -- C.COP_PROMPT_MAX. Found with the nearby-people list (the ring scan missed an
-    -- officer standing right next to the player, 2026-12-11); ring scan only when
-    -- that list is off. V.cop_near = the nearest within C.COP_TALK_M (stop key, HUD).
+    -- Officers can be on foot or in a stationary unit. Include drivers even
+    -- when the engine omits seated peds from the nearby-ped list.
     C.COP_PROMPT_M = 15
     C.COP_PROMPT_MAX = 4
     V.cop_prompts = {} :: { [string]: any }
 
     function V.cops_around(me: string): { string }
         local found: { { any } } = {}
+        local seen={}
+        local function consider(h)
+            if not h or seen[h] or h==me or not valid(h) then return end
+            seen[h]=true
+            local d=dist_between(me,h)
+            if d<=C.COP_PROMPT_M and V.field_cop(h) then
+                local car=vehicle_of(h)
+                if car and (vehicle_of(me)==car or M.speed(car)>2) then return end
+                table.insert(found,{h,d})
+            end
+        end
         if not V.nearby_peds_broken then
-            for _, h in V.nearby_peds(me) do
-                -- the partner carries the player's relationship group and may no longer count as police
-                if not is_dead(h) and vehicle_of(h) == nil and (h == V.group_ped or is_cop_quiet(h)) then
-                    local d = dist_between(me, h)
-                    if d <= C.COP_PROMPT_M then
-                        table.insert(found, { h, d })
-                    end
-                end
-            end
+            for _,h in V.nearby_peds(me) do consider(h) end
         elseif not V.morph_broken then
-            local px, py, pz = pos(me)
-            if px ~= nil then
-                local h = scan_officers(me, px :: number, py :: number, pz :: number, officer_spots({ 2, 3.5 }), 6,
-                    V.ped_flags, {}, true)
-                if h ~= nil then
-                    table.insert(found, { h, dist_between(me, h) })
-                end
-            end
+            local px,py,pz=pos(me)
+            if px then consider(scan_officers(me,px,py,pz,officer_spots({2,3.5}),6,V.ped_flags,{},true)) end
+        end
+        if V.supervision then consider(V.supervision.cop) end
+        for _,car in V.nearby_vehicles(me) do
+            if valid(car) and dist_between(me,car)<12 and M.speed(car)<=2 then consider(M.driver(car)) end
         end
         table.sort(found, function(x, y)
             return x[2] < y[2]
         end)
-        local backup: { [string]: boolean } = {} -- a backup unit's officer cannot be taken along
-        for _, b in V.backups do
-            if b.ped ~= nil then
-                backup[b.ped] = true
-            end
-        end
         local list: { string } = {}
         for _, f in found do
-            if #list < C.COP_PROMPT_MAX and not backup[f[1]] then
+            if #list < C.COP_PROMPT_MAX then
                 table.insert(list, f[1])
             end
         end
@@ -207,10 +204,11 @@ return function(M: any)
     end
 
     function V.scan_cop_near(me: string)
-        local cops: { string } = if vehicle_of(me) == nil then V.cops_around(me) else {}
+        local mine=vehicle_of(me)
+        local cops: { string } = if not mine or M.speed(mine)<=2 then V.cops_around(me) else {}
         local keep: { [string]: boolean } = {}
         for _, h in cops do
-            keep[h] = true
+            if not mine and not vehicle_of(h) then keep[h] = true end
         end
         for h, pr in V.cop_prompts do
             local alive = false
@@ -226,7 +224,7 @@ return function(M: any)
             end
         end
         for _, h in cops do
-            if V.cop_prompts[h] == nil then
+            if not mine and not vehicle_of(h) and V.cop_prompts[h] == nil then
                 local cop = h
                 local pr = GameUI.prompt_on(cop, "TALK", { x = 0, y = 0, z = 1 }, function()
                     V.open_cop_menu(cop)
@@ -236,8 +234,10 @@ return function(M: any)
                 end
             end
         end
-        local first = cops[1]
-        V.cop_near = if first ~= nil and dist_between(me, first) <= C.COP_TALK_M then first else nil
+        V.cop_near=nil
+        for _,h in cops do
+            if V.field_range(me,h) then V.cop_near=h break end
+        end
     end
 
     -- Officers still drew their guns on the armed player at the station
@@ -256,6 +256,8 @@ return function(M: any)
         local partner = if V.partner ~= nil then (V.partner :: any).ped else nil
         local fresh = 0
         for _, h in V.nearby_peds(me) do
+            if h==me or not valid(h) then continue end
+            if V.calmed[h] and dist_between(me,h)<=C.CALM_COP_M then V.friendly_cop(me,h) end
             if h == V.group_ped then
                 V.calmed[h] = true -- group test: left alone here, the mark only keeps them out of the suspect search
             elseif not V.calmed[h] and h ~= partner and not (V.ghost ~= nil and h == V.ghost.ped) and not is_dead(h) and is_cop_quiet(h)
@@ -299,6 +301,9 @@ return function(M: any)
         end
         V.cop_prompts = {}
         V.cop_near = nil
+        V.cop_menu_open=false
+        V.near_citizen=nil
+        V.release_orders()
         V.release_calm()
     end
 
@@ -371,8 +376,12 @@ return function(M: any)
     function V.update_partner(me: string, dt: number)
         V.cop_scan_timer -= dt
         if V.cop_scan_timer <= 0 then
-            V.cop_scan_timer = 1.5
+            V.cop_scan_timer = 0.45
             V.scan_cop_near(me)
+        end
+        V.calm_timer=(V.calm_timer or 0)-dt
+        if V.calm_timer<=0 then
+            V.calm_timer=1.5
             V.calm_cops(me)
         end
         if V.want_dismiss then

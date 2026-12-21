@@ -139,6 +139,14 @@ Keyboard keys shown are the defaults; change them in the launcher (Controls page
 The HUD always shows the next step and the button for it, so you don't have to
 learn this table.
 
+## Officer orders and supervisor calls
+
+On duty, press D-pad Left or Alt+R within 4.5 m of an officer on foot. For a stopped patrol car, get within 7 m and slow to a stop. Choose **What's going on?** to get a briefing without closing the menu. Ambient patrols can only report what the mod can observe.
+
+Senior Officers can ask an available officer to step out, hold position, follow, watch a suspect or go on solo patrol. Temporary orders expire after a minute. An officer already assigned to an emergency or a backup call has a smaller set of options.
+
+At Sergeant or above, a unit may request a supervisor for a shoplifting report, trespass, vehicle break-in or bar fight. Accept with D-pad Right, follow the route and meet the officer at the white marker. **Assist with the investigation** has the officer cover the subject. **Take over the call** lets you lead independently. **Have the unit handle it** leaves the case with the unit. If the officer cannot spawn, the radio gives you the briefing and the call proceeds.
+
 ## Automatic backup
 
 While on duty, an NPC actively fighting you triggers a radio alert and an automatic response. This works outside traffic stops and during calls. Active combat is checked again when the script reloads. A continuing fight uses one response group.
@@ -166,7 +174,7 @@ Use Left/Right for tabs, Up/Down for rows, A to act and B to go back. In Dispatc
 
 With the updated `leonida_ui.asi`, click a tab or row to select it. Click the highlighted row again or use the action button to confirm. Right-click goes back. In Dispatch HQ, click an incident marker to select the call. Click the map background to change scale. Restart the game after updating the plugin.
 
-At **Senior Officer** (750 patrol XP by default), talk to a nearby officer to assign solo patrol. Calling transport assigns a junior officer when available. Missing intake records open an Internal Affairs case. Check GPS, review the camera, interview the officer and choose whether to authorize arrest. Every third corruption arrest advances one patrol rank, up to the limit.
+At **Senior Officer** (1,250 patrol XP with the shipped tuning), talk to a nearby officer to assign solo patrol. Calling transport assigns a junior officer when available. Missing intake records open an Internal Affairs case. Check GPS, review the camera, interview the officer and choose whether to authorize arrest. Every third corruption arrest advances one patrol rank, up to the limit.
 
 Choose **Dispatch HQ** from a police or sheriff station locker while on duty and between calls. Assign available units to 911 calls, reports and anonymous tips. Select a unit on the **Unit board** to send it on patrol or recall it. Dispatch sends the order, the unit acknowledges it and reports arrival. The **Radio log** retains the latest 24 transmissions. Voice playback follows your radio settings and available clips. Completed incident reports go to patrol CAD. Assigned units can finish their work after you leave.
 
