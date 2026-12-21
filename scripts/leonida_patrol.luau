@@ -118,6 +118,153 @@ do
     end
 end
 
+-- The game's list menu (GameUI.menu, the menu over the person) cannot be read back: no native returns the highlighted
+-- row. VISE follows the presses itself through the game's menu controls on the script tick (about 15 Hz here), and
+-- in game it did not see them: every pick came back as row 1, so "Arrest" ran "Ask for license and ID" (vise.log
+-- 2026-12-19, 15 picks in one stop, all row 1). The mod now keeps the row itself: it reads the d-pad, the arrow
+-- keys and the left stick (vise.input, with key repeat), and puts the game's highlight on that row on every tick
+-- (HUD::_SET_ENTITY_LIST_MENU_HIGHLIGHT, the native VISE's list module uses) once the buttons are quiet. Not while a
+-- direction is pressed: the game moves its highlight on that press too, and a set on the same tick moved it two rows
+-- (in game 2026-12-19). A press the game saw but the mod did not is undone that way, so the row on screen is the row
+-- that runs. The pick itself still comes from VISE.
+do
+    local plain_menu, plain_close, plain_is_open = GameUI.menu, GameUI.close_menu, GameUI.is_menu_open
+    C.LIST_REPEAT_FIRST, C.LIST_REPEAT_NEXT = 0.4, 0.13 -- held direction: first repeat, then every
+    C.LIST_QUIET_S = 0.2 -- no direction held this long: the game's highlight is put on our row (every tick)
+    -- The mouse: on a menu VISE puts the game's highlight on the row under the cursor and turns a left click into A,
+    -- and neither reaches the script, so the row of a click is unknown. It ran our row instead (in game 2026-12-19:
+    -- clicks on "Impound the vehicle" ran "Ask for license and ID" four times). A click is no pick: the list opens
+    -- again on our row with a hint. Within this long of the left button, without Enter, Space, E or pad A.
+    C.LIST_MOUSE_S = 0.4
+    V.sync_list = nil :: any -- the open list: n rows, our row, enabled per row, held / next repeat per direction
+
+    local function held(dir: string): boolean
+        local inp = vise.input
+        local function q(f: any, ...: any): boolean
+            local ok, v = pcall(f, ...)
+            return ok and v == true
+        end
+        if q(inp.pad_is_down, if dir == "up" then "DPAD_UP" else "DPAD_DOWN")
+            or q(inp.is_down, if dir == "up" then "UP" else "DOWN") then
+            return true
+        end
+        local ok, ly = pcall(inp.pad_axis, "LY")
+        return ok and type(ly) == "number" and (if dir == "up" then ly > 0.6 else ly < -0.6)
+    end
+
+    -- every tick, right after GameUI.update: follow the presses, put the game's highlight on our row
+    function V.sync_list_tick(dt: number)
+        local l = V.sync_list
+        if l == nil then
+            return
+        end
+        if not plain_is_open() then
+            V.sync_list = nil
+            return
+        end
+        local function down(f: any, k: any): boolean
+            local ok, v = pcall(f, k)
+            return ok and v == true
+        end
+        local inp = vise.input
+        l.mouse = if down(inp.is_down, 1) then 0 else (l.mouse or math.huge) + dt
+        l.key = if down(inp.is_down, 13) or down(inp.is_down, 32) or down(inp.is_down, 69) or down(inp.pad_is_down, "A")
+            then 0 else (l.key or math.huge) + dt
+        local any = false
+        for _, dir in { "up", "down" } do
+            local t = l.held[dir]
+            if held(dir) then
+                any = true
+                local step = false
+                if t == nil then
+                    l.held[dir], step = 0, true
+                else
+                    t += dt
+                    l.held[dir] = t
+                    if t >= l.next[dir] then
+                        step = true
+                    end
+                end
+                if step then
+                    l.row = (l.row - 1 + (if dir == "up" then -1 else 1)) % l.n + 1 -- the game wraps too
+                    l.next[dir] = (l.held[dir] or 0) + (if t == nil then C.LIST_REPEAT_FIRST else C.LIST_REPEAT_NEXT)
+                end
+            else
+                l.held[dir] = nil
+            end
+        end
+        l.quiet = if any then 0 else (l.quiet or 0) + dt
+        if not any and l.quiet >= C.LIST_QUIET_S then
+            pcall(vise.native.call, "HUD::_SET_ENTITY_LIST_MENU_HIGHLIGHT", "i32->", l.row - 1)
+        end
+    end
+
+    GameUI.menu = function(rows: any, opts: any): (boolean, string?)
+        if type(rows) ~= "table" or type(opts) ~= "table" or type(opts.on_select) ~= "function" then
+            return plain_menu(rows, opts)
+        end
+        local l: any = { n = #rows, row = 1, enabled = {}, held = {}, next = {} }
+        for i, row in rows do
+            l.enabled[i] = not (type(row) == "table" and row.enabled == false)
+        end
+        local wrapped = table.clone(opts)
+        wrapped.on_select = function(vise_row: number, label: any)
+            V.sync_list = nil
+            local i = l.row
+            local ok_m, m = pcall(vise.input.is_down, 1)
+            local clicked = ((ok_m and m == true) or (l.mouse or math.huge) < C.LIST_MOUSE_S)
+                and not ((l.key or math.huge) < C.LIST_MOUSE_S)
+            local r0 = rows[i]
+            vise.log(string.format("leonida_patrol: list menu: pick on row %d (%s), VISE row %d%s", i,
+                tostring(if type(r0) == "table" then r0.text else r0), vise_row, if clicked then ", a mouse click" else ""))
+            if clicked then
+                -- the row under the cursor is unknown: nothing runs, the same list opens again on our row
+                if GameUI.menu(rows, opts) and V.sync_list ~= nil then
+                    V.sync_list.row = i
+                elseif opts.on_cancel ~= nil then
+                    opts.on_cancel()
+                end
+                if V.hint ~= nil then
+                    V.hint("MENU", "The mouse can't pick a row in this menu. Use the arrow keys and Enter.", 6)
+                end
+                return
+            end
+            if not l.enabled[i] then
+                -- a greyed row does nothing: the same list opens again on that row
+                if GameUI.menu(rows, opts) and V.sync_list ~= nil then
+                    V.sync_list.row = i
+                elseif opts.on_cancel ~= nil then
+                    opts.on_cancel()
+                end
+                return
+            end
+            local r = rows[i]
+            opts.on_select(i, if type(r) == "table" then r.text else r)
+        end
+        wrapped.on_cancel = function()
+            V.sync_list = nil
+            if opts.on_cancel ~= nil then
+                opts.on_cancel()
+            end
+        end
+        local ok, err = plain_menu(rows, wrapped)
+        if ok then
+            for _, dir in { "up", "down" } do
+                if held(dir) then
+                    l.held[dir], l.next[dir] = 0, math.huge -- held as it opens: wait for a release
+                end
+            end
+            V.sync_list = l
+        end
+        return ok, err
+    end
+
+    GameUI.close_menu = function()
+        V.sync_list = nil
+        plain_close()
+    end
+end
+
 -- ---------------------------------------------------------------------------
 -- Tuning
 -- ---------------------------------------------------------------------------
@@ -131,15 +278,26 @@ C.PURSUIT_SPEED = 27.0 -- metres per second a fleeing car tries to hold
 C.FLEE_SPEED = 40.0 -- speed the game itself hands to its flee mission
 C.STYLE_NORMAL = 786603 -- driving style: obey traffic
 C.STYLE_RUSHED = 1074528293 -- the old flee style (kept for a rollback): rushed, but it stops for the car ahead (flag 1)
+-- emergency runs (backup, prisoner transport, tow truck): the rushed style backup drives with in game. It drives
+-- around slow cars but has no wrong-way flag (512), unlike C.STYLE_FLEE, which sent the van into oncoming traffic.
+C.STYLE_EMERGENCY = C.STYLE_RUSHED
 -- Flee style, more aggressive (user wish 2026-12-11, untested): no stop for vehicles, swerves around cars,
 -- empty cars and objects, may take the opposite lane (512), shortest path (2048), shortcuts (262144), changes lanes
 -- around blockers (524288). Flag meanings are from community lists, not verified in this build.
 C.STYLE_FLEE = 1074530860
 -- suspect flight: the style of the game's own flee mission (Library Driving-calls.csv, dirtracermallrobbery)
 C.STYLE_SUSPECT = 0x00100014
-C.PULL_ASIDE_RIGHT_M = 4.0 -- how far right of its lane a stopped car parks
+C.PULL_ASIDE_RIGHT_M = 5.0 -- how far right of its lane a stopped car parks when the road edge is not found
+C.PULL_EDGE_STEP_M, C.PULL_EDGE_MAX_M = 0.5, 12.0 -- road edge search to the right (V.roadside)
+C.PULL_EDGE_GAP_M = 0.3 -- the car's middle this far inside the road edge: the right wheels are on the shoulder
+C.PULL_SPEED, C.PULL_STOP_M = 6.0, 3.0 -- drive to the spot slowly; a tight stop range made the AI shunt back and forth
+C.PULL_TRIES = 0 -- no second manoeuvre: in game (2026-12-19) the retries drove into other cars
+C.PULL_AHEAD_CAR_M = 4.0 -- another car this close in front of the moving car: stop at once
+C.PULL_STALL_S = 1.5 -- no progress (ahead or right) for this long: blocked, the spot reached is kept
+C.PULL_WAIT_S = 10 -- one try may take this long
+C.PULL_AHEAD_MIN_M = 15.0 -- room for the patrol car behind it
 C.PULL_NEAR_M = 4.0 -- this close to the target counts as arrived
-C.PULL_OK_RIGHT_M = 2.0 -- less than this to the right = still in the lane, steer once more
+C.PULL_OK_RIGHT_M = 1.0 -- missed the spot by more than this to the right = still in the lane, steer again
 C.PURSUIT_LOST_M = 450 -- the suspect is lost beyond this distance...
 C.PURSUIT_LOST_S = 12 -- ...for this many seconds
 C.LOAD_IN_CAR_M = 12 -- a cuffed suspect gets in your car within this range
@@ -408,6 +566,7 @@ local function hint(title: string, body: string, seconds: number?, prompt: any?)
     log(title .. ": " .. body)
     return t
 end
+V.hint = hint -- for code above this point (the list menu's mouse hint)
 
 -- ---------------------------------------------------------------------------
 -- Saved state
@@ -563,8 +722,8 @@ local function add_xp(amount: number, why: string)
     local sign = if amount >= 0 then "+" else ""
     -- duty pay goes with the XP (lib/leonida_patrol_locker.luau)
     local cash = if V.earn ~= nil then V.earn(amount) else 0
-    local money = if cash > 0 then string.format("  ·  +$%d", cash)
-        elseif cash < 0 then string.format("  ·  -$%d", -cash) else ""
+    local money = if cash > 0 then string.format("  Ã‚Â·  +$%d", cash)
+        elseif cash < 0 then string.format("  Ã‚Â·  -$%d", -cash) else ""
     hint("PATROL", string.format("%s%d XP%s: %s", sign, amount, money, why), 6)
     if V.note ~= nil then
         V.note("xp", amount, cash)
@@ -856,42 +1015,85 @@ do -- sign check: a mistake here rejects the reload instead of steering into onc
         and V.lateral(ex, ey, 0, 0, 1, 0) == 4, "pull aside: right side sign")
 end
 
--- drive a little ahead and to the right of the lane, then stop there. A second call for
--- the same stop (s.pull.retried) only adds what is still missing to the right.
--- shortcut: measured against the heading at the start, so a bend skews it; road nodes would fix that.
+-- why a pulling-over car must stop where it is (nil: carry on). Backing up more than 1 m, no progress ahead or to
+-- the right for C.PULL_STALL_S while slow, or another car within C.PULL_AHEAD_CAR_M in front while it moves.
+function V.pull_blocked(s: any, p: any, px: number, py: number, v: number, dt: number): string?
+    local along = (px - p.x) * p.fx + (py - p.y) * p.fy
+    local lat = V.lateral(px, py, p.x, p.y, p.fx, p.fy)
+    if p.best_along == nil or along > p.best_along then
+        p.best_along = along
+    end
+    if along < p.best_along - 1.0 then
+        return string.format("it backed up %.1f m", p.best_along - along)
+    end
+    if p.gain_along == nil or along > p.gain_along + 0.5 or lat > p.gain_lat + 0.3 then
+        p.gain_along, p.gain_lat, p.still = along, lat, 0
+    else
+        p.still = (p.still or 0) + dt
+    end
+    if p.still > C.PULL_STALL_S and s.timer > 3 and v < 2.0 then
+        return string.format("no progress for %.1f s, %.1f m right", p.still, lat)
+    end
+    if v > 1.5 then
+        local ok, fx, fy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", s.vehicle)
+        if ok and type(fx) == "number" and type(fy) == "number" and V.tick_me ~= nil then
+            for _, other in nearby_vehicles(V.tick_me) do
+                if other ~= s.vehicle then
+                    local ox, oy = pos(other)
+                    if ox ~= nil then
+                        local dx, dy = (ox :: number) - px, (oy :: number) - py
+                        local ahead = dx * fx + dy * fy
+                        local side = math.abs(dx * fy - dy * fx)
+                        if ahead > 0 and ahead < C.PULL_AHEAD_CAR_M + 2.5 and side < 2.2 then -- 2.5: half a car length each
+                            return string.format("a car %.1f m in front", ahead)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- drive ahead to the right edge of the road (V.roadside) and stop there. A further call for the same stop
+-- (s.pull.retried) measures the edge again from where the car stands. p.want: metres right of the start line.
 function V.pull_aside(s: any): boolean
     local veh, drv = s.vehicle, s.driver
     local x, y, z = pos(veh)
     local p = s.pull
-    local fx, fy, ahead, right
-    if p ~= nil and p.retried then
+    local retry = p ~= nil and p.retried
+    local fx, fy, ahead
+    if retry then
         fx, fy, ahead = p.fx, p.fy, 10.0
-        if x ~= nil then
-            right = math.clamp(C.PULL_ASIDE_RIGHT_M - V.lateral(x :: number, y :: number, p.x, p.y, fx, fy), 0, C.PULL_ASIDE_RIGHT_M)
-        end
     else
         local ok, hx, hy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", veh)
         if ok and type(hx) == "number" and type(hy) == "number" then
             fx, fy = hx, hy
         end
-        ahead, right = math.clamp(speed(veh) * 2, 12, 30), C.PULL_ASIDE_RIGHT_M
+        ahead = math.clamp(speed(veh) * 2, C.PULL_AHEAD_MIN_M, 30)
     end
-    if x == nil or fx == nil or right == nil then
+    if x == nil or fx == nil then
         return false
     end
-    local tx, ty = V.pull_target(x :: number, y :: number, fx, fy, ahead, right)
-    if p ~= nil and p.retried then
+    local tx, ty, rfx, rfy, right = V.roadside(x :: number, y :: number, z :: number, fx, fy, ahead)
+    if right == nil then
+        right = if retry then math.clamp(p.want - V.lateral(x :: number, y :: number, p.x, p.y, p.fx, p.fy), 1.5, C.PULL_ASIDE_RIGHT_M)
+            else C.PULL_ASIDE_RIGHT_M
+        tx, ty = V.pull_target(x :: number, y :: number, rfx, rfy, ahead, right :: number)
+    end
+    if retry then
         p.tx, p.ty = tx, ty
     else
         local v, yielding = speed(veh), V.yielding[veh] ~= nil
-        -- standing or already sent to the kerb by yield: "not moved right" says nothing, never push it further
-        s.pull = { x = x, y = y, fx = fx, fy = fy, tx = tx, ty = ty, skip = v < 2.0 or yielding }
+        local want = V.lateral(tx, ty, x :: number, y :: number, rfx, rfy)
+        -- sent to the kerb by yield, or already at the edge: "not moved right" says nothing, never push it further
+        s.pull = { x = x, y = y, fx = rfx, fy = rfy, tx = tx, ty = ty, want = want, skip = yielding or want < C.PULL_OK_RIGHT_M }
         log(string.format("pull aside: from %.1f m/s, was yielding %s", v, tostring(yielding)))
     end
     V.keep_driver(drv, true)
     local done = V.ai("pull", "TASK::TASK_VEHICLE_DRIVE_TO_COORD", "h,h,v3,f32,i32,u64,i32,f32,f32->",
-        drv, veh, tx, ty, z :: number, 8.0, 1, 0, C.STYLE_NORMAL, 2.5, 12.0)
-    log(string.format("pull aside: task %s, target %.1f m ahead, %.1f m right", tostring(done), ahead, right))
+        drv, veh, tx, ty, z :: number, C.PULL_SPEED, 1, 0, C.STYLE_NORMAL, C.PULL_STOP_M, 12.0)
+    log(string.format("pull aside: task %s, target %.1f m ahead, %.1f m right", tostring(done), ahead, right :: number))
     return done
 end
 
@@ -1172,6 +1374,9 @@ function V.cuff(s: Stop)
     if s.cuffed then
         return
     end
+    if V.try_resist ~= nil and V.try_resist(s) then
+        return -- broke free and runs (lib/leonida_patrol_extras.luau)
+    end
     s.cuffed = true
     local car = nil
     if not s.foot and not s.driver_out then
@@ -1341,81 +1546,85 @@ local function open_talk_menu()
         return
     end
     local r = s.record
-    local rows = {
-        "Ask for license and ID",
-        "Run the plate",
-        "Ask questions",
-        "Breathalyzer test",
-        "Drug test",
-        { text = "Frisk the driver", enabled = s.driver_out },
-        -- the menu takes 12 rows at most: a cuffed person is out already
-        if s.cuffed then "Uncuff" else { text = "Order out of the vehicle", enabled = not s.driver_out },
-        { text = V.follow_label(s), enabled = s.driver_out },
-        "Issue a citation",
-        if s.cuffed then "Take into custody" else "Arrest",
-        if s.ticketed then "Done, let them go" else "Let them go",
-    }
-    if s.cuffed then
-        table.insert(rows, "Call prisoner transport")
-    end
-    local ok, err = GameUI.menu(rows, {
-        on_select = function(index: number)
-            V.talk_open = false
-            local cur = stop
-            if cur == nil or cur ~= s then
-                return
+    -- { label, action, enabled? }; a list menu has at most 12 rows, so the tests share one row
+    local actions: { any } = {
+        { "Ask for license and ID", function()
+            r.checked = true
+            hint("DRIVER CHECK", V.id_text(r), 12)
+            V.show_license(r)
+            V.radio_id(r)
+        end },
+        { "Run the plate", function()
+            V.run_plate(r)
+        end },
+        { "Ask questions", function()
+            V.menu_next = function()
+                V.questions_menu(s)
             end
-            if index == 8 then
-                V.follow_toggle(s)
-                return
-            elseif index > 8 then
-                index -= 1 -- the follow row is not in the numbering below
+        end },
+        { "Tests", function()
+            V.menu_next = function()
+                V.tests_menu(s)
             end
-            if index >= 7 then
-                index += 1 -- row 7 (search) moved to the car itself (V.search_vehicle)
-            end
-            if index == 1 then
-                r.checked = true
-                hint("DRIVER CHECK", V.id_text(r), 12)
-                V.show_license(r)
-                V.radio_id(r)
-            elseif index == 2 then
-                V.run_plate(r)
-            elseif index == 3 then
-                V.menu_next = function()
-                    V.questions_menu(s)
-                end
-            elseif index == 4 then
-                V.breath_test(r)
-            elseif index == 5 then
-                V.drug_test(r)
-            elseif index == 6 then
-                V.frisk(r)
-            elseif index == 8 and s.cuffed then
+        end },
+        { "Frisk the driver", function()
+            V.frisk(r)
+        end, s.driver_out },
+        { V.follow_label(s), function()
+            V.follow_toggle(s)
+        end, s.driver_out },
+        { if s.cuffed then "Uncuff" else "Order out of the vehicle", function()
+            if s.cuffed then
                 V.uncuff(s)
                 V.menu_next = open_talk_menu
-            elseif index == 8 then
-                if V.type_stays_in(s) then
-                    hint("TRAFFIC STOP", r.name .. " refuses to get out. Damage the car or cuff them.", 5)
-                else
-                    V.order_out(s)
-                    hint("TRAFFIC STOP", r.name .. " steps out of the car.", 5)
-                end
-            elseif index == 9 then
-                V.menu_next = function()
-                    V.citation_menu(s)
-                end
-            elseif index == 10 then
-                if s.cuffed then
-                    finish_with_arrest(s)
-                else
-                    V.cuff(s)
-                    V.menu_next = open_talk_menu
-                end
-            elseif index == 11 then
-                finish_with_release(s)
-            elseif index == 12 then
-                V.arrest_to_transport(s)
+            elseif V.type_stays_in(s) then
+                hint("TRAFFIC STOP", r.name .. " refuses to get out. Damage the car or cuff them.", 5)
+            else
+                V.order_out(s)
+                hint("TRAFFIC STOP", r.name .. " steps out of the car.", 5)
+            end
+        end, s.cuffed or not s.driver_out },
+        { "Issue a citation", function()
+            V.menu_next = function()
+                V.citation_menu(s)
+            end
+        end },
+        { if s.cuffed then "Take into custody" else "Arrest", function()
+            if s.cuffed then
+                finish_with_arrest(s)
+            else
+                V.cuff(s)
+                if s.cuffed then V.menu_next = open_talk_menu end
+            end
+        end },
+        { if s.ticketed then "Done, let them go" else "Let them go", function()
+            finish_with_release(s)
+        end },
+    }
+    if V.x_inspect then
+        table.insert(actions, 6, { "Inspect the vehicle", function()
+            V.inspect_car(r)
+        end })
+    end
+    if s.cuffed then
+        table.insert(actions, { "Call prisoner transport", function()
+            V.arrest_to_transport(s)
+        end })
+    end
+    local rows: { any } = {}
+    for _, a in actions do
+        table.insert(rows, if a[3] == false then { text = a[1], enabled = false } else a[1])
+    end
+    local ok, err = GameUI.menu(rows, {
+        title = "Traffic stop",
+        on_select = function(index: number)
+            V.talk_open = false
+            if stop ~= s then
+                return
+            end
+            local a = actions[index]
+            if a ~= nil then
+                a[2]()
             end
         end,
         on_cancel = function()
@@ -1426,6 +1635,50 @@ local function open_talk_menu()
         V.talk_open = true
     else
         log("talk menu: " .. tostring(err))
+    end
+end
+
+-- breath, drug and field sobriety test: one row of the stop menu
+function V.tests_menu(s: Stop)
+    if stop ~= s or V.talk_open then
+        return
+    end
+    local r = s.record
+    local actions: { any } = {
+        { "Breathalyzer test", function() V.breath_test(r) end },
+        { "Drug test", function() V.drug_test(r) end },
+    }
+    if V.x_fst then
+        table.insert(actions, { "Field sobriety test", function() V.field_sobriety(r) end,
+            s.foot or s.driver_out })
+    end
+    local rows: { any } = {}
+    for _, a in actions do
+        table.insert(rows, if a[3] == false then { text = a[1], enabled = false } else a[1])
+    end
+    table.insert(rows, "Back")
+    local ok, err = GameUI.menu(rows, {
+        title = "Tests",
+        on_select = function(index: number)
+            V.talk_open = false
+            if stop ~= s then
+                return
+            end
+            local a = actions[index]
+            if a ~= nil then
+                a[2]()
+            end
+            V.back_to_talk()
+        end,
+        on_cancel = function()
+            V.talk_open = false
+            V.back_to_talk()
+        end,
+    })
+    if ok then
+        V.talk_open = true
+    else
+        log("tests menu: " .. tostring(err))
     end
 end
 
@@ -1517,7 +1770,7 @@ function V.draw_card(s: Stop)
     Draw.rect(x, y, w, 4, Look.colors.pink)
     local cy = y + pad
     Parts.heading(r.name, x + pad, cy, P.text_cap * 1.3)
-    Draw.text(string.format("%d  ·  %s  ·  TAG %s", r.age, string.upper(r.address), r.plate), x + pad, cy + 40,
+    Draw.text(string.format("%d  Ã‚Â·  %s  Ã‚Â·  TAG %s", r.age, string.upper(r.address), r.plate), x + pad, cy + 40,
         { size = body_size, color = Look.colors.footer, capline = true })
     cy += 74
     local row_size = Draw.cap_size(P.text_cap, "plain")
@@ -1679,7 +1932,7 @@ function V.open_stop_page(s: Stop): boolean
         tickets = V.with_card(UI.menu("Citation", trows), s)
         local area = V.voice_place_name()
         local page = UI.menu("Traffic stop", {}, {
-            footer = string.upper(area) .. "  ·  TAG " .. r.plate,
+            footer = string.upper(area) .. "  Ã‚Â·  TAG " .. r.plate,
             on_close = function()
                 -- B on the main page: the whole page closes
                 if V.stop_page ~= nil and not UI.is_open(V.stop_page) then
@@ -1758,7 +2011,9 @@ function V.citation_menu(s: Stop)
     for _, o in C.OFFENSES do
         table.insert(rows, string.format("%s  ($%d)", o.text, o.fine))
     end
-    table.insert(rows, "Back")
+    if #rows < 12 then -- the game's list holds 12 rows; B goes back as well
+        table.insert(rows, "Back")
+    end
     local ok, err = GameUI.menu(rows, {
         on_select = function(index: number)
             V.talk_open = false
@@ -2911,7 +3166,7 @@ function V.edge_draw(x: number, y: number, z: number, d: number, name: string): 
     end
     local fx, fy = V.edge_point(yaw, x - cx, y - cy)
     return { x = fx * screen_w, y = fy * screen_h, fx = fx, fy = fy, d = d, edge = true,
-        label = name .. "  " .. V.fmt_dist(d), klabel = name .. "  ·  " .. V.fmt_dist(d) }
+        label = name .. "  " .. V.fmt_dist(d), klabel = name .. "  Ã‚Â·  " .. V.fmt_dist(d) }
 end
 
 local function update_targets(me: string, dt: number)
@@ -2948,7 +3203,7 @@ local function update_targets(me: string, dt: number)
             if sx >= 0 and sx <= 1 and sy >= 0 and sy <= 1 then
                 local d = V.place_dist(me, pl)
                 V.suspect_draw = { x = sx * screen_w, y = sy * screen_h, fx = sx, fy = sy, call = true, d = d,
-                    label = "CALL  " .. V.fmt_dist(d), klabel = "CALL  ·  " .. V.fmt_dist(d) }
+                    label = "CALL  " .. V.fmt_dist(d), klabel = "CALL  Ã‚Â·  " .. V.fmt_dist(d) }
                 return
             end
         end
@@ -2974,7 +3229,7 @@ local function update_targets(me: string, dt: number)
         if sx >= 0 and sx <= 1 and sy >= 0 and sy <= 1 then
             V.suspect_draw = { x = sx * screen_w, y = sy * screen_h, fx = sx, fy = sy, d = d,
                 label = "SUSPECT  " .. V.fmt_dist(d),
-                klabel = "SUSPECT  ·  " .. V.fmt_dist(d) }
+                klabel = "SUSPECT  Ã‚Â·  " .. V.fmt_dist(d) }
             return
         end
     end
@@ -3016,7 +3271,7 @@ local function update_station_icons(me: string, dt: number)
                         label = label,
                         fx = sx,
                         fy = sy,
-                        klabel = (if s.kind == "sheriff" then "SHERIFF  ·  " else "POLICE  ·  ") .. string.upper(label),
+                        klabel = (if s.kind == "sheriff" then "SHERIFF  Ã‚Â·  " else "POLICE  Ã‚Â·  ") .. string.upper(label),
                     })
                 end
             end
@@ -3232,9 +3487,20 @@ local function update_stop(me: string, dt: number)
         local px, py = pos(s.vehicle)
         -- metres still to go along the road; a car that keeps to its lane arrives too
         local left = if p ~= nil and px ~= nil then (p.tx - (px :: number)) * p.fx + (p.ty - (py :: number)) * p.fy else 0
-        if s.ai_ok and s.timer < 8 then
-            -- done once it stands at the target; standing early (red light, queue) waits
+        -- one calm manoeuvre: it backs up, stalls against something, or has a car right in front: stop where it is
+        if s.ai_ok and not s.held and p ~= nil and px ~= nil then
+            local why = V.pull_blocked(s, p, px :: number, py :: number, v, dt)
+            if why ~= nil then
+                log("pull aside: stopped early, " .. why)
+                hold_vehicle(s.vehicle)
+                s.held, p.skip = true, true
+            end
+        end
+        if s.ai_ok and s.timer < C.PULL_WAIT_S and not s.held then
+            -- done once it stands at the target, out of the lane; standing early (red light, queue) waits
+            local lat = if p ~= nil and px ~= nil then V.lateral(px :: number, py :: number, p.x, p.y, p.fx, p.fy) else 0
             parked = s.timer > 2.5 and v < 1.0 and left <= C.PULL_NEAR_M
+                and (p == nil or p.skip or lat >= p.want - C.PULL_OK_RIGHT_M)
         else
             if not s.held and v >= 1.0 then -- a halt on a standing car would block the second try for 5 s
                 -- task took too long (or never braked): stop where the car is
@@ -3250,10 +3516,10 @@ local function update_stop(me: string, dt: number)
             local ok_f, hx, hy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", s.vehicle)
             local aligned = if ok_f and type(hx) == "number" then hx * p.fx + hy * p.fy else 0
             log(string.format("pull aside: stopped %.1f m ahead, %.1f m right, %.1f m short, heading %.2f, after %.0f s%s",
-                along, lat, left, aligned, s.timer, if p.retried then " (second try)" else ""))
-            if lat < C.PULL_OK_RIGHT_M and not p.skip then
-                if not p.retried then
-                    p.retried = true
+                along, lat, left, aligned, s.timer, if p.retried then string.format(" (try %d)", p.tries + 1) else ""))
+            if lat < p.want - C.PULL_OK_RIGHT_M and not p.skip then
+                if (p.tries or 0) < C.PULL_TRIES then
+                    p.retried, p.tries = true, (p.tries or 0) + 1
                     call("VEHICLE::SET_VEHICLE_HANDBRAKE", "h,b->", s.vehicle, false)
                     if V.pull_aside(s) then
                         parked, s.held, s.timer = false, false, 0
@@ -3601,7 +3867,8 @@ end
 
 -- a van drives up and takes them (lib/leonida_patrol_scene.luau); they wait where they stand
 function V.send_transport(p: Prisoner)
-    if vehicle_of(p.ped) ~= nil then
+    -- out through the door (as the order-out), not warped out of the seat
+    if vehicle_of(p.ped) ~= nil and not V.ai("leave", "TASK::TASK_LEAVE_ANY_VEHICLE", "h,i32,i32->", p.ped, 0, 0) then
         call("PED::_WARP_PED_OUT_OF_VEHICLE", "h->", p.ped)
     end
     p.stage, p.timer = "transport", 0
@@ -3628,7 +3895,7 @@ end
 require("leonida_patrol_partner")({ C = C, V = V, GameUI = GameUI, pick = pick, log = log, call = call, valid = valid, handle_buf = handle_buf, pos = pos, dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, is_cop_quiet = is_cop_quiet, hint = hint, follow_blip = follow_blip, remove_blip = V.remove_blip, remove_prompt = V.remove_prompt, task_call = task_call, officer_spots = V.officer_spots, scan_officers = V.scan_officers, seat_free = seat_free, stop = function() return stop end })
 
 -- Backup unit and radio traffic: lib/leonida_patrol_backup.luau
--- 2026-12-17: backup tasks, two pursuit units, transport officer, lane at any standing car, backup siren ; 2026-12-19: group, yield and shop dressing run in the Rust plugin; showroom without the part scan; measurement off ; 2026-12-19: backup driving runs in the Rust plugin ; measurement on again, into vise.log, GameUI parts timed; no native prompt groups (frame drops); command line stays beside document cards; lights without a hidden driver (test); command group back bottom right; command group removed again (lag); command group back, never polled; voice through the Rust plugin, group kept after a press (modules reload only when this file changes)
+-- 2026-12-17: backup tasks, two pursuit units, transport officer, lane at any standing car, backup siren ; 2026-12-19: group, yield and shop dressing run in the Rust plugin; showroom without the part scan; measurement off ; 2026-12-19: backup driving runs in the Rust plugin ; measurement on again, into vise.log, GameUI parts timed; no native prompt groups (frame drops); command line stays beside document cards; lights without a hidden driver (test); command group back bottom right; command group removed again (lag); command group back, never polled; voice through the Rust plugin, group kept after a press; transport van with the emergency style and a calm pickup (modules reload only when this file changes)
 require("leonida_patrol_backup")({ C = C, V = V, log = log, hint = hint, call = call, pos = pos, valid = valid,
     dist_between = dist_between, vehicle_of = vehicle_of, is_dead = is_dead, handle_buf = handle_buf,
     follow_blip = follow_blip, remove_blip = V.remove_blip, driver_of = driver_of, rand = rand, pick = pick,
@@ -3743,6 +4010,10 @@ require("leonida_patrol_types")({ C = C, V = V, log = log, hint = hint, call = c
 V.open_talk = open_talk_menu
 require("leonida_patrol_command")({ C = C, V = V, GameUI = GameUI, log = log, hint = hint, call = call, valid = valid, is_dead = is_dead,
     dist_between = dist_between, vehicle_of = vehicle_of, rand = rand, pos = pos, stop = function() return stop end })
+
+-- Stop extras (search consent, field sobriety test, inspection, resisting, shift goals): lib/leonida_patrol_extras.luau
+require("leonida_patrol_extras")({ C = C, V = V, log = log, hint = hint, rand = rand, add_xp = add_xp,
+    vehicle_of = vehicle_of })
 
 -- Bridge to our own native plugin (give weapons): lib/leonida_patrol_native.luau
 -- 2026-12-19: teleport can run in the Rust plugin
@@ -3882,7 +4153,7 @@ local function update_hud(me: string)
     h.area = string.upper(V.voice_place_name())
     local pt = V.partner
     if pt ~= nil then
-        h.partner = string.upper(pt.name) .. (if pt.waiting then "  ·  WAITING" else "")
+        h.partner = string.upper(pt.name) .. (if pt.waiting then "  Ã‚Â·  WAITING" else "")
     end
     hud_lines = lines
 end
@@ -4199,7 +4470,7 @@ V.tick_body = function(dt: number)
     if pad_chord_rb("DPAD_UP") then V.want_lights = true end
     -- Alt tap = siren (see V.siren_job below: flag toggle + light pattern in sequence, to start the game's siren audio)
     if (C.ALT_SIREN and siren_tap and (V.tick_me ~= nil and vehicle_of(V.tick_me) ~= nil)) or pad_chord_rb("DPAD_DOWN") then V.want_siren = true end
-    if V.panel ~= nil or V.bk ~= nil then -- a full panel or the backup menu is open: its buttons are not ours
+    if V.panel ~= nil or V.bk ~= nil or V.sync_list ~= nil then -- a full panel, the backup menu or a list menu is open: its buttons are not ours
         want_accept, want_stop, want_end, want_transport = false, false, false, false
         V.want_backup, V.want_lights, V.want_siren, V.want_command, V.want_pattern = false, false, false, false, false
     elseif vise.input.pad_just_pressed("L3") then
@@ -4221,6 +4492,7 @@ V.tick_body = function(dt: number)
     end
     MT.lap("keys")
     GameUI.update()
+    V.sync_list_tick(step) -- the list menu's row (see GameUI.menu at the top)
     MT.lap("gameui")
 
     local me = player_ped()
