@@ -8,6 +8,12 @@ yet: if something misbehaves, please open an issue with your `vise.log`.
 ## Unreleased
 
 ### Patrol and dispatch
+- Senior Officers can search every compartment in one action. Interrupted searches leave the previous findings intact.
+- Keep citations available until booking or transport, track issued offences across reloads and show which checks support a citation.
+- Show the XP gap on the HUD and estimated interactions for promotion under Current shift in CAD.
+- Tap L3 near the Hamlet PD gate to operate it on duty. Alt+O still works.
+- Dispatch tow trucks from nearby clear roads without a 30-second wait or repeated attempts on the same blocked route.
+- Clear weapons once when the duty loadout is ready.
 - Separate patrol CAD records and investigations from the dispatch queue, unit board and radio log. Add a chart, clickable markers, agency seal and local zoom.
 - Send assignments, acknowledgments, patrol orders and arrival updates over the radio. Keep a written log when a voice clip is unavailable.
 - Drivers can stop and be contacted even when the road has no detected shoulder. A stationary driver no longer gets a second parking task.

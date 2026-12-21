@@ -126,15 +126,18 @@ return function(M: any)
 
     -- Hamlet PD gate remote (leonida_rs gate.rs): the hint stays on screen as long as the player is at the gate
     local gate_toast: any = nil
-    local function gate_hint(me: string)
+    function V.near_gate(me: string): boolean
         local x, y = pos(me)
-        if x == nil or y == nil then
-            return
-        end
-        local dx, dy = x + 2684.6, y + 3561.5
-        if M.on_duty() and dx * dx + dy * dy < 30 * 30 then
+        return x ~= nil and y ~= nil and (x + 2684.6)^2 + (y + 3561.5)^2 <= 30^2
+    end
+    local function gate_hint(me: string)
+        if M.on_duty() and V.near_gate(me) then
+            if vehicle_of(me) then
+                -- L3 also toggles the stock light bar. Reserve it only at the gate.
+                call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, 0x63A0D258, true)
+            end
             if gate_toast == nil and rs_ready then
-                gate_toast = hint("HAMLET PD GATE", "You have the remote for this gate.", 1e9,
+                gate_toast = hint("HAMLET PD GATE", "Tap L3 (horn) in a vehicle or press Alt+O.", 1e9,
                     { key = "gate", label = "Open / close gate" })
             end
         elseif gate_toast ~= nil then
@@ -163,7 +166,11 @@ return function(M: any)
         end
         if V.gate_toggle then
             V.gate_toggle = nil
-            if rs_ready then vise.events.emit("lp.rs.gate.toggle", V.hex(me)) end
+            if not V.near_gate(me) then
+                hint("HAMLET PD GATE", "Move within 30 m of the gate.", 3)
+            elseif rs_ready then
+                vise.events.emit("lp.rs.gate.toggle", V.hex(me))
+            end
         end
         if rs_job ~= nil then
             rs_job.t += dt

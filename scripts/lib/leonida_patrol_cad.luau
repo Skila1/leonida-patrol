@@ -239,7 +239,20 @@ return function(M: any)
             text(heading,651,211,20,ink,480)
             draw.rect(x+651,y+256,480,1,line)
             body(description,651,282,475)
-            if p.tab==5 and V.hud then
+            local current=rows[p.sel]
+            if p.tab==5 and current and current.paths then
+                draw.rect(x+651,y+349,480,5,line)
+                draw.rect(x+651,y+349,480*current.fraction,5,gold)
+                text("ACTIVITY",651,379,12,muted)
+                text("XP EACH",950,379,12,muted)
+                text("NEEDED",1060,379,12,muted)
+                for i,path in current.paths do
+                    local top=379+i*45
+                    text(path.label,651,top,15,ink,288)
+                    text(tostring(path.xp),950,top,15,muted)
+                    text(tostring(path.count),1060,top,15,gold)
+                end
+            elseif p.tab==5 and V.hud then
                 local stats=V.hud
                 for i,item in {{"Arrests",stats.arrests},{"Citations",stats.citations},{"Pursuits won",stats.pursuits},{"In custody",stats.prisoners}} do
                     text(item[1],651,360+42*i,14,muted)
@@ -457,6 +470,7 @@ return function(M: any)
         if p.hq then p.localUnits=V.patrol_positions() pins() return end
         local _,nextXP=M.rank(M.xp())
         p.patrol={{title="Officer status",details=M.rank(M.xp()).." on duty. "..(if nextXP then (nextXP-M.xp()).." XP to promotion." else "Highest patrol rank.")}}
+        table.insert(p.patrol,V.promotion_track())
         local index,distance=M.nearest(me)
         if index and M.stations[index] then
             local station=M.stations[index]

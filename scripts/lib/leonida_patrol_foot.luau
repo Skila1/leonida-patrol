@@ -489,46 +489,7 @@ return function(M: any)
     end
 
     function V.foot_citation_menu(s: Stop)
-        if M.stop() ~= s or V.talk_open then
-            return
-        end
-        local rows: { any } = {}
-        for _, o in C.FOOT_OFFENSES do
-            table.insert(rows, string.format("%s  ($%d)", o.text, o.fine))
-        end
-        table.insert(rows, "Back")
-        local ok, err = GameUI.menu(rows, {
-            title = "Citations",
-            scope = s,
-            in_place = "Issued",
-            on_select = function(index: number, _text: any, stay: boolean?)
-                V.talk_open = stay == true
-                if M.stop() ~= s then
-                    return
-                end
-                local o = C.FOOT_OFFENSES[index]
-                if o ~= nil then
-                    finish_with_citation(s, o)
-                    if stay then return end
-                    V.menu_next = function() V.foot_citation_menu(s) end
-                    return
-                end
-                V.menu_next = function()
-                    V.open_foot_menu(s)
-                end
-            end,
-            on_cancel = function()
-                V.talk_open = false
-                V.menu_next = function()
-                    V.open_foot_menu(s)
-                end
-            end,
-        })
-        if ok then
-            V.talk_open = true
-        else
-            log("foot citation menu: " .. tostring(err))
-        end
+        V.citation_menu(s)
     end
 
     -- the talk menu of a stop on foot

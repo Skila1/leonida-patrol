@@ -134,7 +134,7 @@ Keyboard keys shown are the defaults; change them in the launcher (Controls page
 | RB + D-pad Up | Q | Light bar on / off; Shift+Q (tap) = next light pattern |
 | X (while aiming a gun at someone) | Alt+G | Shout a command: hands up, step out, don't move |
 | RB + D-pad Left, then F4 menu | Alt+H | Show or hide the HUD |
-| (keyboard only) | Alt+O | Open or close the Hamlet PD gate (on duty, near it) |
+| Tap L3 (horn) in a vehicle | Alt+O | Open or close the Hamlet PD gate while on duty within 30 m. Outside that area L3 retains its lights controls. |
 
 The HUD always shows the next step and the button for it, so you don't have to
 learn this table.
@@ -143,7 +143,7 @@ learn this table.
 
 While on duty, press D-pad Left or Alt+R near a pedestrian to give a move-along order. A refusal gives grounds for arrest in the mod. The same button talks to a stopped driver. Drivers aim for the roadside and can stop in place when no parking point is available.
 
-After an arrest, approach your squad car and select **Seat prisoner**. There are two rear custody seats. Walk back to the stopped car and use **Stopped vehicle** to contact passengers individually. Once the car is empty, approach each door or compartment to search. Stay within 160 m until finished. Towing ends access.
+After an arrest, approach your squad car and select **Seat prisoner**. There are two rear custody seats. Walk back to the stopped car and use **Stopped vehicle** to contact passengers individually. Once the car is empty, approach each door or compartment to search. From Senior Officer onward, choose **Search entire vehicle** from any side. Consent and probable cause rules still apply. Stay within 160 m until finished. Towing ends access. A truck normally approaches from the side or behind you. The 5–10 second ETA depends on traffic and a clear approach.
 
 ## CAD and dispatch
 
@@ -198,10 +198,12 @@ car, 99 for a hit. Turn the voices off in the F4 menu: **Leonida Patrol: Setting
 - **Questions:** five of them. Nervous and drunk drivers give themselves away.
 - **Breath test:** blood alcohol against the 0.08 % limit.
 - **Order out, frisk, search the car:** for what they carry and what's in the car.
-- **Citation:** ten offences, from a red light ($150) to DUI ($1,000).
+- **Citations** can be issued before or after cuffing. For someone already in custody, choose **Cite** at the stopped car or beside your squad car before transport or booking. Each applicable offence earns XP and duty pay once. Check documents and run tests before issuing unchecked charges. A ticket does not clear grounds for arrest.
 - **Arrest** or **let them go**.
 
 ## Your career
+
+Open **CAD terminal → Current shift → Next rank** to see the remaining XP, reward amounts and estimated number of tickets or arrests. The rows are alternatives. Your actual progress includes bonuses and penalties.
 
 You start as a Cadet and work up to Captain. Arrests, citations and won pursuits
 count, and so does being right. Stations, XP and stats are saved in

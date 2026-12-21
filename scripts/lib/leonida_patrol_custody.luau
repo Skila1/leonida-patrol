@@ -202,6 +202,13 @@ return function(M: any)
         if ok then V.talk_open = true else M.log("custody menu: " .. tostring(err)) end
     end
 
+    local function ticket_action(actions,p)
+        if not p or not p.tickets or not table.find(M.prisoners(),p) or p.stage=="transport" then return end
+        table.insert(actions,{"Cite "..p.name,function()
+            V.menu_next=function() V.citation_menu(p.tickets,p) end
+        end})
+    end
+
     local function car_menu(me, scene)
         local car, r = scene.vehicle, scene.record
         if not valid(car) or cars[car] ~= scene or M.stop() or scene.impounded then return end
@@ -216,6 +223,7 @@ return function(M: any)
         if area and not r.searched then
             local checked = r.areas and r.areas[area]
             local label = if not empty then "Search (remove occupants first)"
+                elseif V.senior() then "Search entire vehicle"
                 else (if checked then "Checked " else "Search ") .. C.SEARCH_AREAS[area].name
             table.insert(actions, {label, function()
                 if cars[car] == scene and valid(car) and M.speed(car) < 1 and distance(me,car) <= C.SEARCH_CAR_M
@@ -240,6 +248,7 @@ return function(M: any)
                 if cars[car] and valid(car) and not M.driver(car) and #passengers(scene, me) == 0 then V.impound(scene) end
             end, empty})
         end
+        ticket_action(actions,scene.prisoner)
         open("Stopped vehicle", scene, actions)
     end
 
@@ -265,8 +274,14 @@ return function(M: any)
                     end})
                 end
             end
+            local seating=#actions>0
+            for _,p in M.prisoners() do
+                if live(p.ped) and (vehicle(p.ped)==squad or (p.stage=="cuffed" and distance(me,p.ped)<=12)) then
+                    ticket_action(actions,p)
+                end
+            end
             if #actions > 0 then
-                return "Seat prisoner", function() open("Patrol car", actions, actions) end
+                return if seating then "Seat prisoner" else "Prisoner citations", function() open("Patrol car", actions, actions) end
             end
         end
         if target then return "Stopped vehicle", function() car_menu(me,target) end end

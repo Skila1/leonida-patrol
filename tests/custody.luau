@@ -22,6 +22,7 @@ V.cuffs_busy=no
 V.ai=function() return true end
 V.foot_record,V.foot_contact=noop,noop
 V.nearby_peds=function() return {"guest","guest","bystander"} end
+V.senior=function() return true end
 V.search_area=function() return "driver",0 end
 V.search_vehicle=function(s) V.searching={s=s} end
 V.search_tick=function(s) s.record.searched=true V.searching=nil end
@@ -55,6 +56,7 @@ V.update_custody("me",1)
 assert(active.driver=="guest" and active.foot and not active.record.contraband)
 active=nil
 assert(V.custody_key("me"))
+assert(menu.rows[1].text=="Search entire vehicle")
 menu.select(1)
 assert(V.searching.s.record==r)
 V.update_custody("me",0.5)

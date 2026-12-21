@@ -16,7 +16,7 @@ local V={ui_ready=true,calmed={},places={{"Bank",1,2,3,"bank"},{"Shop",55,55,1,"
     nearby_peds=function() return {"citizen","cop"} end,is_person=yes,
     foot_contact=noop,foot_record=noop,open_foot_menu=noop}
 V.panel_open=function(p) V.panel=p return true end
-local M={V=V,C={RANKS={[5]={xp=750}},STATION_RADIUS_M=30},
+local M={V=V,C={RANKS={{xp=0},{xp=250},{xp=400},{xp=550},{xp=750,name="Senior Officer"},{xp=1100,name="Corporal"}},XP={ticket_proof=50,arrest=100,booking=80,transport=40},STATION_RADIUS_M=30},
     rand=function() return roll end,xp=function() return xp end,
     rank=function(n) return "Officer",1100 end,add_xp=function(n) xp+=n end,
     log=noop,hint=noop,call=noop,duty=yes,vehicle=function() return car end,
@@ -104,6 +104,10 @@ assert(not D.delegate(p))
 V.solo_order("cop")
 assert(not task)
 xp=750
+local tracker=V.promotion_track()
+assert(tracker.fraction==0 and tracker.paths[1].count==7 and tracker.paths[3].count==2)
+M.C.XP.ticket_proof=0
+assert(#V.promotion_track().paths==3)
 V.solo_order("cop")
 assert(task=="solo_walk")
 assert(D.delegate(p) and not D.transfer(p,false))
@@ -121,6 +125,7 @@ for i=1,4 do
     assert(data.arrests==i-1 and #data.cases==0)
     assert(xp==(if i==4 then 1100 else 750))
 end
+assert(#V.promotion_track().paths==0)
 V.panel.onClose()
 V.panel=nil
 roll=0.75

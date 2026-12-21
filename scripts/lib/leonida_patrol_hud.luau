@@ -345,11 +345,11 @@ return function(M: any)
         end
 
         if xp_row then
-            local frac = if h.next_xp ~= nil and h.next_xp > 0 then math.clamp(h.xp / h.next_xp, 0, 1) else 1
+            local frac = h.fraction or 1
             Draw.rect(x, y, W, 3, C.UI_LINE)
             Draw.rect(x, y, W * frac, 3, { 255, 255, 255, 1 })
-            V.put(if h.next_xp ~= nil then string.format("%d / %d XP", h.xp, h.next_xp) else string.format("%d XP", h.xp),
-                ix, y + 14, 14, "condensed")
+            V.put(if h.next_rank then string.format("%d XP to %s", h.remaining, h.next_rank) else "Highest rank",
+                ix, y + 14, 14, "condensed", nil, nil, W-198)
             V.put(V.money(h.pay or 0) .. "  ·  REP " .. tostring(h.rep or 50), rx, y + 14, 14, "condensed", C.UI_SOFT, "right")
         end
     end

@@ -393,7 +393,7 @@ C.CONTROLS = {
     command = { "Alt+G", "X" },
     backup = { "Alt+B", "Hold D-pad Up" },
     hud = { "Alt+H", "F4 menu" },
-    gate = { "Alt+O", "Alt+O" },
+    gate = { "Alt+O", "L3" },
 }
 
 local function ctl(name: string): string
@@ -1274,6 +1274,7 @@ local function finish_with_arrest(s: Stop)
     take_into_custody(s.driver, r.name, case)
     V.dispatch.record("Custody / "..r.name, if case then "Arrest recorded" else "Arrest under review")
     local p = prisoners[#prisoners]
+    p.tickets = {record=r, kind=s.kind, foot=s.foot, cuffed=true}
     V.retain_car(s, p)
     V.say({ "j_custody", "custody" })
     hint("ARREST", r.name .. " follows you. Use " .. ctl("stop") .. " beside your patrol car to seat them, or get in. "
@@ -1292,7 +1293,8 @@ end
 -- with "Let them go" / "Take into custody".
 local function finish_with_citation(s: Stop, o: any)
     local r = s.record
-    s.cited = s.cited or {}
+    s.cited = r.cited or s.cited or {}
+    r.cited = s.cited
     if s.cited[o.text] then
         hint("CITATION", "Already cited for: " .. string.lower(o.text) .. ".", 4)
         return
@@ -1310,10 +1312,11 @@ local function finish_with_citation(s: Stop, o: any)
         add_xp(C.XP.ticket_contested, string.format("ticket for %s, %s will contest it", string.lower(o.text), r.name))
         V.note("ticket", false)
     end
-    if V.arrest_justified(r) then
-        hint("DISPATCH", "Heads up: " .. r.name .. " should have been arrested.", 6)
-    end
-    hint("CITATION", string.format("$%d ticket written: %s. Write more, or let them go.", o.fine, string.lower(o.text)), 5)
+    local nextStep = if s ~= stop then "Custody continues."
+        elseif s.cuffed then "You can still take them into custody."
+        elseif V.arrest_justified(r) then "Arrest still required."
+        else "Write more or finish the stop."
+    hint("CITATION", string.format("$%d ticket written: %s. %s", o.fine, string.lower(o.text), nextStep), 5)
 end
 
 -- Jason clears the stop (10-98)
@@ -1867,42 +1870,49 @@ function V.questions_menu(s: Stop)
     end
 end
 
-function V.citation_menu(s: Stop)
-    if stop ~= s or V.talk_open then
-        return
+function V.citation_menu(s: Stop, prisoner: any?)
+    local function active()
+        if not prisoner then return stop == s end
+        return stop == nil and table.find(prisoners, prisoner) and prisoner.tickets == s
+            and prisoner.stage ~= "transport" and valid(prisoner.ped) and not is_dead(prisoner.ped)
     end
+    if not active() or V.talk_open then return end
+    local list = if s.foot then C.FOOT_OFFENSES else C.OFFENSES
     local rows: { any } = {}
-    for _, o in C.OFFENSES do
-        table.insert(rows, string.format("%s  ($%d)", o.text, o.fine))
+    local r = s.record
+    for _, o in list do
+        local issued = r.cited and r.cited[o.text]
+        local verified = o.proof == nil or r[o.proof] == true
+        local supported = not verified or o.applies(r,s.kind)
+        local status = if issued then "Issued" elseif not supported then "N/A"
+            elseif not verified then "Unchecked" else "Valid"
+        table.insert(rows, {text=string.format("%s  ($%d)", o.text, o.fine),
+            enabled=not issued and supported, badge=status})
     end
     table.insert(rows, "Back")
+    local function back()
+        if prisoner then return end
+        if s.foot then V.menu_next=function() V.open_foot_menu(s) end else V.back_to_talk() end
+    end
     local ok, err = GameUI.menu(rows, {
-        title = "Citations",
-        scope = s,
-        in_place = "Issued",
+        title = "Citations", scope = s, in_place = "Issued",
         on_select = function(index: number, _text: any, stay: boolean?)
             V.talk_open = stay == true
-            if stop ~= s then
-                return
+            if not active() then return end
+            local o = list[index]
+            if not o then back() return end
+            if rows[index].enabled then
+                finish_with_citation(s,o)
+                rows[index].badge="Issued"
             end
-            local o = C.OFFENSES[index]
-            if o ~= nil then
-                finish_with_citation(s, o)
-                if not stay then V.menu_next = function() V.citation_menu(s) end end
-            else
-                V.back_to_talk()
-            end
+            if not stay then V.menu_next=function() V.citation_menu(s,prisoner) end end
         end,
         on_cancel = function()
-            V.talk_open = false
-            V.back_to_talk()
+            V.talk_open=false
+            back()
         end,
     })
-    if ok then
-        V.talk_open = true
-    else
-        log("citation menu: " .. tostring(err))
-    end
+    if ok then V.talk_open=true else log("citation menu: "..tostring(err)) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -2557,11 +2567,8 @@ local function set_duty(me: string, on: boolean)
     end
     if on then
         call("PLAYER::CLEAR_PLAYER_WANTED_LEVEL", "h->", me)
-        if C.CLEAR_ON_DUTY ~= false and not V.resuming then
-            -- the officer body may be a new ped: take the current one
-            local cur = player_ped()
-            pcall(V.clear_weapons, if cur ~= nil then cur else me, "on duty")
-        end
+        -- update_loadout clears the final officer's inventory once the uniform
+        -- and character switch have settled. A second clear races the duty kit.
         issue_duty_kit(me)
         if not V.resuming then
             V.request_loadout() -- handed out once the officer switch is through
@@ -3429,12 +3436,12 @@ local function update_stop(me: string, dt: number)
         if at_car and d_drv > C.TALK_M then
             area, door = V.search_area(s, me)
             local r: any = s.record
-            if area ~= nil and r.areas ~= nil and r.areas[area] then
+            if area ~= nil and not V.senior() and r.areas ~= nil and r.areas[area] then
                 area = nil -- done: walk on to the next part
             end
         end
         if area ~= nil then
-            V.talk_label = "Search " .. C.SEARCH_AREAS[area].name
+            V.talk_label = if V.senior() then "Search entire vehicle" else "Search " .. C.SEARCH_AREAS[area].name
             V.open_talk = function()
                 V.search_vehicle(s, me, area :: string, door)
             end
@@ -3503,6 +3510,7 @@ local function hiding_spot(r: any): string
 end
 
 function V.search_vehicle(s: Stop, me: string, area: string, door: number)
+    if V.searching or s.record.searched then return end
     local allowed, reason = V.authorize_search(s)
     if not allowed then
         hint(string.upper(s.record.name), reason, 8)
@@ -3516,8 +3524,10 @@ function V.search_vehicle(s: Stop, me: string, area: string, door: number)
     call("VEHICLE::SET_VEHICLE_DOOR_OPEN", "h,i32,b,b->", s.vehicle, door, false, false) -- stays open
     V.ai("search", "TASK::TASK_START_SCENARIO_IN_PLACE_HASH", "h,u32,i32,b,u32,f32,b->", me, C.SEARCH_SCENARIO,
         C.SEARCH_S * 1000, true, 0, 0.0, false)
-    V.searching = { s = s, left = C.SEARCH_S, area = area }
-    hint("SEARCH", reason .. "Searching the " .. C.SEARCH_AREAS[area].name .. " ...", C.SEARCH_S)
+    local whole = V.senior()
+    V.searching = { s = s, left = C.SEARCH_S, area = area, whole = whole }
+    local label = if whole then "entire vehicle" else C.SEARCH_AREAS[area].name
+    hint("SEARCH", reason .. "Searching the " .. label .. " ...", C.SEARCH_S)
 end
 
 -- result after the animation; walking off (tasks broken) ends it without one
@@ -3537,9 +3547,13 @@ function V.search_tick(s: Stop, me: string, dt: number, d: number)
         local r: any = s.record
         local c = r.contraband
         r.areas = r.areas or {}
-        r.areas[job.area] = true
-        local name = C.SEARCH_AREAS[job.area].name
-        if c ~= nil and hiding_spot(r) == job.area then
+        if job.whole then
+            for _, key in C.SEARCH_ORDER do r.areas[key] = true end
+        else
+            r.areas[job.area] = true
+        end
+        if c ~= nil and (job.whole or hiding_spot(r) == job.area) then
+            local name = C.SEARCH_AREAS[hiding_spot(r)].name
             r.searched, r.search_ok = true, not r.search_illegal
             hint("SEARCH", "You found " .. c.text .. " (" .. name .. ").", 8)
             return
@@ -3554,7 +3568,7 @@ function V.search_tick(s: Stop, me: string, dt: number, d: number)
             r.searched, r.search_ok = true, not r.search_illegal
             hint("SEARCH", "Nothing illegal in the car.", 6)
         else
-            hint("SEARCH", "Nothing at the " .. name .. ". Not searched yet: " .. table.concat(left, ", ") .. ".", 8)
+            hint("SEARCH", "Nothing at the " .. C.SEARCH_AREAS[job.area].name .. ". Not searched yet: " .. table.concat(left, ", ") .. ".", 8)
         end
     end
 end
@@ -3931,6 +3945,7 @@ local function update_hud(me: string)
         rank = rank, xp = xp, next_xp = next_xp, arrests = arrests, citations = citations, pay = V.pay, rep = V.rep,
         pursuits = pursuits_won, prisoners = #prisoners, status = "", alert = false,
     }
+    h.next_rank,h.remaining,h.fraction=V.rank_progress()
     V.hud = h
     table.insert(lines, "LEONIDA PATROL  -  ON DUTY")
     if next_xp ~= nil then
@@ -4118,7 +4133,9 @@ function V.save_work()
         local list = {}
         for _, p in prisoners do
             local e = p.evidence
+            local file = p.tickets
             table.insert(list, { ped = V.hex(p.ped), stage = p.stage, name = p.name, case = p.case,
+                tickets = if file then { kind=file.kind.id, foot=file.foot, record=if e and not e.impounded then nil else file.record } else nil,
                 seat = p.seat, car = if p.car then V.hex(p.car) else nil,
                 evidence = if e and not e.impounded then { car = V.hex(e.vehicle), record = e.record } else nil })
         end
@@ -4173,6 +4190,7 @@ function V.load_work(me: string)
             st.foot = sd.foot == true
             st.twist_done = sd.twist_done == true
             st.cuffed = sd.cuffed == true
+            st.ticketed = st.record.cited ~= nil
             if st.driver_out then
                 move_blip(st.blip, drv)
             end
@@ -4198,6 +4216,12 @@ function V.load_work(me: string)
                     seat_try = 1, name = pd.name or "Prisoner", task_timer = nil,
                     car = V.unhex(pd.car), seat = pd.seat, case = pd.case,
                 })
+                if pd.tickets then
+                    local record = pd.tickets.record or (pd.evidence and pd.evidence.record)
+                    if record then
+                        prisoners[#prisoners].tickets = {record=record,kind=V.kind_by_id(pd.tickets.kind),foot=pd.tickets.foot,cuffed=true}
+                    end
+                end
                 if pd.evidence and pd.evidence.record then
                     local car = V.unhex(pd.evidence.car)
                     if valid(car) and not driver_of(car) then
@@ -4352,8 +4376,13 @@ V.tick_body = function(dt: number)
         -- Alt tap = siren (see V.siren_job below: flag toggle + light pattern in sequence, to start the game's siren audio)
         if (C.ALT_SIREN and siren_tap and (V.tick_me ~= nil and vehicle_of(V.tick_me) ~= nil)) or pad_chord_rb("DPAD_DOWN") then V.want_siren = true end
         if vise.input.pad_just_pressed("L3") then
-            V.l3_taps += 1
-            V.l3_timer = C.DOUBLE_TAP_S
+            if in_car and on_duty and V.near_gate(V.tick_me) then
+                V.gate_toggle = true
+                V.l3_taps = 0
+            else
+                V.l3_taps += 1
+                V.l3_timer = C.DOUBLE_TAP_S
+            end
         end
         if key_hud() then
             show_hud = not show_hud
@@ -4802,6 +4831,11 @@ V.tick_body = function(dt: number)
                     d_drv, d_car, tostring(V.talk_open)))
                 if V.talk_open then
                     -- already talking
+                elseif V.senior() and not s.foot and not s.record.searched and not V.searching
+                    and d_car<=C.SEARCH_CAR_M and d_drv>C.TALK_M and not vehicle_of(me)
+                    and vehicle_of(s.driver)~=s.vehicle then
+                    local area,door=V.search_area(s,me)
+                    if area then V.search_vehicle(s,me,area,door) else open_talk_menu() end
                 elseif math.min(d_drv, d_car) <= C.TALK_KEY_M then
                     open_talk_menu()
                 else

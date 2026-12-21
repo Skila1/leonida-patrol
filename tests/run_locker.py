@@ -27,9 +27,21 @@ controls = main[main.index("function V.skip_kit_block"):main.index("V.tick_body 
 controls += main[main.index("function V.finish_input_frame"):main.index("vise.on_tick(V.finish_input_frame)")]
 native = (root / "scripts/lib/leonida_patrol_native.luau").read_text(encoding="utf-8")
 controls += native[native.index("    C.LOCKER_BLOCK ="):native.index("    -- Weapon store close-up")]
-for name in ("input.luau", "traffic.luau", "locker.luau", "interaction.luau", "custody.luau", "dispatch.luau"):
+def fragment(source, first, end):
+    start = source.index(first)
+    return source[start:source.index(end, start)] + "\n"
+
+scene = (root / "scripts/lib/leonida_patrol_scene.luau").read_text(encoding="utf-8")
+gate = (root / "scripts/lib/leonida_patrol_teleport.luau").read_text(encoding="utf-8")
+patrol = fragment(main, "C.SEARCH_CAR_M =", "-- a tow truck takes")
+patrol += fragment(main, "local function finish_with_citation", "-- Jason clears")
+patrol += fragment(main, "function V.citation_menu", "-- ----------")
+patrol += fragment(scene, "local function tow_clear", "local function hook_on")
+patrol += fragment(gate, "function V.near_gate", "local function gate_hint")
+patrol += "local function l3()\n" + fragment(main, 'if vise.input.pad_just_pressed("L3")', '        if key_hud()') + "end\n"
+for name in ("patrol.luau", "input.luau", "traffic.luau", "locker.luau", "interaction.luau", "custody.luau", "dispatch.luau"):
     test = (root / "tests" / name).read_text(encoding="utf-8")
     with TemporaryDirectory() as tmp:
         script = Path(tmp) / name
-        script.write_text(test.replace("-- MODULES", "\n".join(modules)).replace("-- TALK", talk).replace("-- TRAFFIC", traffic).replace("-- CONTROLS", controls), encoding="utf-8")
+        script.write_text(test.replace("-- MODULES", "\n".join(modules)).replace("-- TALK", talk).replace("-- TRAFFIC", traffic).replace("-- CONTROLS", controls).replace("-- PATROL", patrol), encoding="utf-8")
         run([sys.argv[1] if len(sys.argv) > 1 else "luau", str(script)], check=True)

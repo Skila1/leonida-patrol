@@ -217,6 +217,36 @@ return function(M: any)
         dirty=true
         if elapsed>=10 then D.save() elapsed=0 end
     end
+    -- Use the current rank thresholds and reward settings, including edits made in F4.
+    function V.rank_progress()
+        local points,base=M.xp(),0
+        for _,rank in C.RANKS do
+            if rank.xp>points then
+                return rank.name,rank.xp-points,(points-base)/(rank.xp-base)
+            end
+            base=rank.xp
+        end
+        return nil,0,1
+    end
+    function V.promotion_track()
+        local title,gap,fraction=V.rank_progress()
+        if not title then
+            return {title="Highest patrol rank",details="You have reached the highest patrol rank.",fraction=1,paths={}}
+        end
+        local rewards=C.XP
+        local paths={}
+        for _,item in {
+            {"Ticket backed by a check", rewards.ticket_proof},
+            {"Lawful arrest", rewards.arrest},
+            {"Arrest + station booking", rewards.arrest+rewards.booking},
+            {"Arrest + transport", rewards.arrest+rewards.transport},
+        } do
+            if item[2]>0 then
+                table.insert(paths,{label=item[1],xp=item[2],count=math.ceil(gap/item[2])})
+            end
+        end
+        return {title="Next rank   /   "..title,details=gap.." XP remaining. Estimates assume one type of work, with no bonuses or penalties.",fraction=fraction,paths=paths}
+    end
     function V.senior()
         local threshold=C.RANKS[5]
         return threshold~=nil and M.xp()>=threshold.xp

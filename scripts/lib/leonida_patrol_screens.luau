@@ -461,7 +461,7 @@ return function(M: any)
         { "Go on / off duty", "duty" }, { "Accept a call", "accept" }, { "Pull over, talk", "stop" },
         { "End the call or stop", "finish" }, { "Hands up (aim first)", "command" },
         { "Prisoner transport", "transport" }, { "Call backup", "backup" },
-        { "IN THE CAR" }, { "Mobile CAD", "cad" },
+        { "IN THE CAR" }, { "Mobile CAD", "cad" }, { "Hamlet gate (horn within 30 m)", "gate" },
         { "Lights", "lights" }, { "Lights and siren", "siren" },
         { "DISPLAY" },
         { "Show or hide the HUD", "hud" },

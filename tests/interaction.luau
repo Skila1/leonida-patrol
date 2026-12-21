@@ -130,7 +130,7 @@ tick({back=true})
 assert(not focused)
 -- Follow a real stop through ID, tests, questions, citations and back.
 local stop = {stage="stopped",record={name="Example"},driver_out=true}
-local GameUI, C, log = real, {QUESTIONS={"First","Second"},OFFENSES={{text="One",fine=15},{text="Two",fine=20}}}, print
+local GameUI, C, log = real, {QUESTIONS={"First","Second"},OFFENSES={{text="One",fine=15,applies=function() return true end},{text="Two",fine=20,applies=function() return true end}}}, print
 local function hint() end
 local function finish_with_citation(s,o) s.ticket=o end
 V.hex = tostring

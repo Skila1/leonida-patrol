@@ -56,7 +56,7 @@ return function(M: any)
             local top = y + 42 + 34 * j
             if active then D.round_rect(x + 6, top, w - 12, 32, 4, C.G_W) end
             local text = label(row)
-            local mark = p.history.marks[text]
+            local mark = p.history.marks[text] or (type(row)=="table" and row.badge)
             V.put(if active then (if V.pad then "A" else ">") else "·", x + 18, top+9, 13, "bold", ink)
             V.put(text, x + 40, top + 9, 14, "condensed", ink, nil, if mark then w - 121 else w - 53)
             if mark then V.put(mark, x+w-14, top+11, 11, "bold", if active then C.G_INK else C.G_C, "right") end
