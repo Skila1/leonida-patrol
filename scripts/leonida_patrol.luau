@@ -722,8 +722,8 @@ local function add_xp(amount: number, why: string)
     local sign = if amount >= 0 then "+" else ""
     -- duty pay goes with the XP (lib/leonida_patrol_locker.luau)
     local cash = if V.earn ~= nil then V.earn(amount) else 0
-    local money = if cash > 0 then string.format("  Ã‚Â·  +$%d", cash)
-        elseif cash < 0 then string.format("  Ã‚Â·  -$%d", -cash) else ""
+    local money = if cash > 0 then string.format("  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  +$%d", cash)
+        elseif cash < 0 then string.format("  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  -$%d", -cash) else ""
     hint("PATROL", string.format("%s%d XP%s: %s", sign, amount, money, why), 6)
     if V.note ~= nil then
         V.note("xp", amount, cash)
@@ -1235,6 +1235,12 @@ local function clear_stop(release: boolean)
     end
     if release and s.foot then
         V.release_foot(s)
+    elseif release and s.impounded then
+        -- the car waits for the tow truck: the driver walks away
+        if valid(s.driver) and not is_dead(s.driver) then
+            V.keep_driver(s.driver, false)
+            call("ENTITY::SET_ENTITY_AS_NO_LONGER_NEEDED", "buf->", handle_buf(s.driver))
+        end
     elseif release then
         release_vehicle(s.vehicle)
         if s.driver_out and valid(s.driver) and valid(s.vehicle) and not is_dead(s.driver) then
@@ -1601,6 +1607,11 @@ local function open_talk_menu()
             finish_with_release(s)
         end },
     }
+    if V.x_impound then
+        table.insert(actions, 8, { "Impound the vehicle", function()
+            V.impound(s)
+        end, not s.impounded })
+    end
     if V.x_inspect then
         table.insert(actions, 6, { "Inspect the vehicle", function()
             V.inspect_car(r)
@@ -1770,7 +1781,7 @@ function V.draw_card(s: Stop)
     Draw.rect(x, y, w, 4, Look.colors.pink)
     local cy = y + pad
     Parts.heading(r.name, x + pad, cy, P.text_cap * 1.3)
-    Draw.text(string.format("%d  Ã‚Â·  %s  Ã‚Â·  TAG %s", r.age, string.upper(r.address), r.plate), x + pad, cy + 40,
+    Draw.text(string.format("%d  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  %s  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  TAG %s", r.age, string.upper(r.address), r.plate), x + pad, cy + 40,
         { size = body_size, color = Look.colors.footer, capline = true })
     cy += 74
     local row_size = Draw.cap_size(P.text_cap, "plain")
@@ -1932,7 +1943,7 @@ function V.open_stop_page(s: Stop): boolean
         tickets = V.with_card(UI.menu("Citation", trows), s)
         local area = V.voice_place_name()
         local page = UI.menu("Traffic stop", {}, {
-            footer = string.upper(area) .. "  Ã‚Â·  TAG " .. r.plate,
+            footer = string.upper(area) .. "  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  TAG " .. r.plate,
             on_close = function()
                 -- B on the main page: the whole page closes
                 if V.stop_page ~= nil and not UI.is_open(V.stop_page) then
@@ -3166,7 +3177,7 @@ function V.edge_draw(x: number, y: number, z: number, d: number, name: string): 
     end
     local fx, fy = V.edge_point(yaw, x - cx, y - cy)
     return { x = fx * screen_w, y = fy * screen_h, fx = fx, fy = fy, d = d, edge = true,
-        label = name .. "  " .. V.fmt_dist(d), klabel = name .. "  Ã‚Â·  " .. V.fmt_dist(d) }
+        label = name .. "  " .. V.fmt_dist(d), klabel = name .. "  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " .. V.fmt_dist(d) }
 end
 
 local function update_targets(me: string, dt: number)
@@ -3203,7 +3214,7 @@ local function update_targets(me: string, dt: number)
             if sx >= 0 and sx <= 1 and sy >= 0 and sy <= 1 then
                 local d = V.place_dist(me, pl)
                 V.suspect_draw = { x = sx * screen_w, y = sy * screen_h, fx = sx, fy = sy, call = true, d = d,
-                    label = "CALL  " .. V.fmt_dist(d), klabel = "CALL  Ã‚Â·  " .. V.fmt_dist(d) }
+                    label = "CALL  " .. V.fmt_dist(d), klabel = "CALL  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " .. V.fmt_dist(d) }
                 return
             end
         end
@@ -3229,7 +3240,7 @@ local function update_targets(me: string, dt: number)
         if sx >= 0 and sx <= 1 and sy >= 0 and sy <= 1 then
             V.suspect_draw = { x = sx * screen_w, y = sy * screen_h, fx = sx, fy = sy, d = d,
                 label = "SUSPECT  " .. V.fmt_dist(d),
-                klabel = "SUSPECT  Ã‚Â·  " .. V.fmt_dist(d) }
+                klabel = "SUSPECT  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " .. V.fmt_dist(d) }
             return
         end
     end
@@ -3271,7 +3282,7 @@ local function update_station_icons(me: string, dt: number)
                         label = label,
                         fx = sx,
                         fy = sy,
-                        klabel = (if s.kind == "sheriff" then "SHERIFF  Ã‚Â·  " else "POLICE  Ã‚Â·  ") .. string.upper(label),
+                        klabel = (if s.kind == "sheriff" then "SHERIFF  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " else "POLICE  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  ") .. string.upper(label),
                     })
                 end
             end
@@ -4015,6 +4026,11 @@ require("leonida_patrol_command")({ C = C, V = V, GameUI = GameUI, log = log, hi
 require("leonida_patrol_extras")({ C = C, V = V, log = log, hint = hint, rand = rand, add_xp = add_xp,
     vehicle_of = vehicle_of })
 
+-- Impounding vehicles (stop menu, parked cars): lib/leonida_patrol_impound.luau
+require("leonida_patrol_impound")({ C = C, V = V, log = log, hint = hint, rand = rand, add_xp = add_xp, call = call,
+    driver_of = driver_of, dist_between = dist_between, nearby_vehicles = V.nearby_vehicles, vehicle_of = vehicle_of,
+    valid = valid, GameUI = GameUI, stop = function() return stop end })
+
 -- Bridge to our own native plugin (give weapons): lib/leonida_patrol_native.luau
 -- 2026-12-19: teleport can run in the Rust plugin
 require("leonida_patrol_teleport")({ C = C, V = V, log = log, hint = hint, call = call, valid = valid, pos = pos, vehicle_of = vehicle_of,
@@ -4153,7 +4169,7 @@ local function update_hud(me: string)
     h.area = string.upper(V.voice_place_name())
     local pt = V.partner
     if pt ~= nil then
-        h.partner = string.upper(pt.name) .. (if pt.waiting then "  Ã‚Â·  WAITING" else "")
+        h.partner = string.upper(pt.name) .. (if pt.waiting then "  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  WAITING" else "")
     end
     hud_lines = lines
 end
@@ -4982,6 +4998,7 @@ V.tick_body = function(dt: number)
         MT.lap("input_actions")
         V.update_respond(me, step)
         V.update_locker(me, step)
+        V.update_impound(me, step) -- IMPOUND prompt next to a car (lib/leonida_patrol_impound.luau)
         V.update_backup(me, step)
         V.update_scene(me, step)
         V.update_yield(me, step)

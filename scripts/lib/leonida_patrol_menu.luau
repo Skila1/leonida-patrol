@@ -136,6 +136,8 @@ return function(M: any)
             { "x_inspect", "Inspect the vehicle", "Walk around the car for broken lights, tint, tires: cite them as an equipment violation." },
             { "x_resist", "Suspects may resist arrest", "A guilty person may pull free at the cuffs and run. Point your gun first and they comply." },
             { "x_goals", "Shift goals", "Three small goals per shift, each worth a bonus. Starts with the next shift." },
+            -- lib/leonida_patrol_impound.luau
+            { "x_impound", "Impound vehicles", "Have a car towed away from a stop or a parking spot. Needs a reason, or it costs XP like an unlawful search." },
         } do
             local key = t[1]
             switch(settings, key, t[2], t[3], V[key] ~= false, keep(key, key))

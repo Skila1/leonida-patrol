@@ -145,8 +145,8 @@ return function(M: any)
     C.DEFECTS = {
         { text = "broken taillight", chance = 0.12, fine = 75 },
         { text = "window tint darker than allowed", chance = 0.08, fine = 120 },
-        { text = "bald front tires", chance = 0.06, fine = 150 },
-        { text = "cracked windshield", chance = 0.07, fine = 90 },
+        { text = "bald front tires", chance = 0.06, fine = 150, unsafe = true }, -- unsafe: a reason to impound
+        { text = "cracked windshield", chance = 0.07, fine = 90, unsafe = true },
         { text = "no working plate light", chance = 0.06, fine = 60 },
     }
 
