@@ -4,12 +4,13 @@ return function(M)
     local RIOT="0x0BB9FDEFC4BDE3DB" -- vise-validate: model-hash
     local MAV="0x58FC7079F9A30ABA" -- vise-validate: model-hash
     local SWAT="0xE30935864A8FDB5A" -- vise-validate: model-hash
-    local scene,scan,hp,player=nil,0,nil,nil
+    local scenes,scan,hp,player={},0,nil,nil
     local function live(h)
         return h and M.valid(h) and not M.dead(h)
     end
     function V.response_owns(h)
-        return scene~=nil and scene.owned[h]==true
+        for _,e in scenes do if e.owned[h] then return true end end
+        return false
     end
     local function excluded(h)
         if h==player or V.response_owns(h) or (V.partner and V.partner.ped==h)
@@ -40,9 +41,12 @@ return function(M)
     end
     local function start(me,peds,targets)
         local senior=V.senior()
-        local e={age=0,quiet=0,arm=0,targets=targets,vehicles={},members={},owned={},known={},spots={},
+        local e={age=0,arm=0,targets=targets,vehicles={},members={},owned={},known={},spots={},
             requested={},queue={},pending={},dress={},goal=if senior then 5 else 3,arrived=0}
-        scene=e
+        e.x,e.y,e.z=pos(me)
+        if not e.x then return nil end
+        e.away,e.inspect=0,0
+        table.insert(scenes,e)
         for _,h in peds do e.known[h]=true end
         for _,h in V.nearby_vehicles(me) do e.known[h]=true end
         local function request(model)
@@ -65,6 +69,7 @@ return function(M)
         V.dispatch.transmit("Dispatch",if senior then "Officer under attack! Five patrol cars, SWAT and air support responding."
             else "Officer under attack! Three patrol cars responding.")
         M.log("rapid response: "..#targets.." attackers, "..e.goal.." squads, tactical="..tostring(senior))
+        return e
     end
     local function clear(e,me,x,y,z,radius)
         for _,pt in e.spots do
@@ -75,19 +80,18 @@ return function(M)
         return ok and taken==false
     end
     local function place(e,w,me)
-        local x,y,z=pos(me)
-        if not x then return false end
+        local x,y,z=e.x,e.y,e.z
         -- Try different approaches without scanning every road node in one frame.
         w.probes=(w.probes or 0)+1
         local a=w.index*2.4+w.probes*0.72
-        local r=17+((w.index*7+w.probes*5)%19)
+        local r=27+((w.index*7+w.probes*5)%13)
         local ax,ay=x+math.cos(a)*r,y+math.sin(a)*r
         if w.role=="air" then
-            r=18
+            r=29
             ax,ay=x+r*math.cos(a),y+r*math.sin(a)
-            local az=z+30
+            local az=z+26
             if not clear(e,me,ax,ay,az,8) then return false end
-            w.x,w.y,w.z,w.h=ax,ay,az,a+math.pi
+            w.x,w.y,w.z,w.h=ax,ay,az,a+math.pi/2
             return true
         end
         local node=V.road_node(ax,ay,z)
@@ -100,7 +104,8 @@ return function(M)
         end
         if not az or math.abs(az-z)>5 then return false end
         local d2=(ax-x)^2+(ay-y)^2
-        if d2<144 or d2>1600 or not clear(e,me,ax,ay,az,5) then return false end
+        if d2<484 or d2>1764 or not clear(e,me,ax,ay,az,5) then return false end
+        if (ax-x)*(-math.sin(heading))+(ay-y)*math.cos(heading)>0 then heading+=math.pi end
         w.x,w.y,w.z,w.h=ax,ay,az+0.4,heading
         return true
     end
@@ -133,28 +138,100 @@ return function(M)
         local function add(role,model,side,seat)
             local px,py,pz=x+side*math.cos(w.h),y+side*math.sin(w.h),z
             if air then
-                local mx,my,mz=pos(player)
+                local mx,my,mz=e.x,e.y,e.z
                 if not mx then return end
                 px,py,pz=mx+side,my+2,mz+0.3
             end
-            table.insert(e.queue,{role=role,model=model,x=px,y=py,z=pz,h=w.h,ride=h,seat=seat})
+            table.insert(e.queue,{role=role,model=model,x=px,y=py,z=pz,h=w.h,ride=h,unit=w,seat=seat})
         end
         if air then
             add("pilot",C.GHOST_MODEL,-2,-1)
             add("gunner",SWAT,2,1)
         elseif w.role=="swat" then
-            add("tactical",SWAT,-2.2)
-            add("tactical",SWAT,2.2)
+            add("tactical",SWAT,-2.2,-1)
+            add("tactical",SWAT,2.2,0)
         else
-            add("officer",C.GHOST_MODEL,-2)
+            add("officer",C.GHOST_MODEL,-2,-1)
+        end
+    end
+    local function reveal(w)
+        local h=w.handle
+        if not M.valid(h) then return false end
+        local ok,shown=call("ENTITY::IS_ENTITY_VISIBLE","h->b",h)
+        local read,alpha=call("ENTITY::GET_ENTITY_ALPHA","h->i32",h)
+        if not w.shown or not ok or shown~=true or (read and alpha~=255) then
+            V.make_visible(h,false)
+            ok,shown=call("ENTITY::IS_ENTITY_VISIBLE","h->b",h)
+            read,alpha=call("ENTITY::GET_ENTITY_ALPHA","h->i32",h)
+        end
+        local visible=ok and shown==true and (not read or alpha==255)
+        if w.shown~=visible then
+            M.log("rapid response: "..w.role.." visible="..tostring(shown).." alpha="..tostring(alpha))
+        end
+        w.shown=visible
+        return visible
+    end
+    local function protect(w,me)
+        local ok,group=call("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",me)
+        -- Keep hostile NPC damage enabled when the player's group is available.
+        if ok and type(group)=="number" and group~=0 and
+            call("ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP","h,b,u32->",w.handle,false,group) then
+            return
+        end
+        -- Older runners only expose the backup officer's invulnerability flag.
+        call("ENTITY::SET_ENTITY_INVINCIBLE","h,b->",w.handle,true)
+    end
+    local function lights(car,mute)
+        local ok,on=call("VEHICLE::IS_VEHICLE_SIREN_ON","h->b",car)
+        if ok and on~=true then call("VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS","h,b->",car,true) end
+        call("VEHICLE::SET_VEHICLE_HAS_MUTED_SIRENS","h,b->",car,mute)
+    end
+    local function deploy(e,w)
+        local h=w.handle
+        if not M.valid(h) then return end
+        w.parked=true
+        call("VEHICLE::BRING_VEHICLE_TO_HALT","h,f32,i32,b,b->",h,4.0,3,false,false)
+        call("VEHICLE::SET_VEHICLE_HANDBRAKE","h,b->",h,true)
+        lights(h,true)
+        for _,member in e.members do
+            if member.unit==w and live(member.handle) and M.vehicle(member.handle)==h then
+                V.ai("leave","TASK::TASK_LEAVE_ANY_VEHICLE","h,i32,i32->",member.handle,0,0)
+                member.exitAt=e.age
+            end
+        end
+    end
+    local function approach(e,w)
+        local h=w.handle
+        if not M.valid(h) or w.role=="air" or w.parked then return end
+        local driver=w.driver
+        if not live(driver) or M.vehicle(driver)~=h then
+            if e.age-w.created>4 or w.started then deploy(e,w) end
+            return
+        end
+        local x,y=pos(h)
+        if not x then return end
+        local dx,dy=x-e.x,y-e.y
+        local gap=math.sqrt(dx*dx+dy*dy)
+        if not w.started then
+            w.started,w.initial=e.age,gap
+            local scale=10/math.max(1,gap)
+            call("VEHICLE::SET_VEHICLE_HANDBRAKE","h,b->",h,false)
+            V.ai("response_drive","TASK::TASK_VEHICLE_DRIVE_TO_COORD","h,h,v3,f32,i32,u64,i32,f32,f32->",
+                driver,h,e.x+dx*scale,e.y+dy*scale,e.z,10.0,1,0,C.STYLE_EMERGENCY,3.0,12.0)
+        elseif gap<16 or e.age-w.started>5 or gap>w.initial+8 or e.age>=9 then
+            deploy(e,w)
+            M.log(string.format("rapid response: %s deployed at %.1f s, %.0f m from scene (started %.0f m)",w.role,e.age,gap,w.initial))
         end
     end
     local function claim(e,w,h)
         e.owned[h]=true
         call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY","h,b,b->",h,true,true)
-        w.handle=h
+        w.handle,w.created=h,e.age
+        reveal(w)
+        protect(w,player)
         if w.car then
             table.insert(e.vehicles,w)
+            w.blip=M.mark(h,C.COLOR_WHITE,"backup")
             if w.role=="air" then
                 -- Hold a stable hover while the pilot and gunner stream in.
                 call("ENTITY::FREEZE_ENTITY_POSITION","h,b->",h,true)
@@ -163,25 +240,26 @@ return function(M)
                 call("VEHICLE::SET_HELI_BLADES_FULL_SPEED","h->",h)
             else
                 call("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY","h,b,i32,b->b",h,false,0,false)
-                call("VEHICLE::SET_VEHICLE_HANDBRAKE","h,b->",h,true)
+                call("VEHICLE::SET_VEHICLE_DOORS_LOCKED","h,i32->",h,1)
                 V.engine_on(h)
                 if w.role=="patrol" then
                     e.arrived+=1
                     V.shop_touched[h]=true
                     local ok,job=pcall(V.shop_dress_fast,h,w.model)
-                    if ok and job then table.insert(e.dress,job) end
+                    if ok and job then job.unit=w table.insert(e.dress,job) end
                 end
-                call("VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS","h,b->",h,true)
-                call("VEHICLE::SET_VEHICLE_HAS_MUTED_SIRENS","h,b->",h,true)
+                lights(h,false)
             end
             crew(e,w,h)
-            M.log(string.format("rapid response: %s arrived at %.2f s (%d/%d)",w.role,e.age,e.arrived,e.goal))
+            M.log(string.format("rapid response: %s spawned at %.2f s (%d/%d)",w.role,e.age,e.arrived,e.goal))
         else
             table.insert(e.members,w)
             V.calmed[h]=true
             V.keep_driver(h,true)
-            if w.seat and M.valid(w.ride) then
+            if w.seat and not w.unit.parked and M.valid(w.ride) then
                 call("PED::SET_PED_INTO_VEHICLE","h,h,i32->",h,w.ride,w.seat)
+                if w.seat==-1 then w.unit.driver=h end
+                V.make_visible(h,false)
             end
             if w.role~="pilot" then
                 w.weapon=if w.role=="officer" then "pistol" else "rifle"
@@ -214,12 +292,56 @@ return function(M)
             end
         end
     end
+    local function visual_check(e)
+        local cars,crew,air=0,0,false
+        for _,w in e.vehicles do
+            if reveal(w) then
+                if w.role=="air" then air=true else cars+=1 end
+            end
+        end
+        for _,w in e.members do
+            if reveal(w) then crew+=1 end
+        end
+        if e.age>=10 and not e.reported then
+            e.reported=true
+            M.log(string.format("rapid response: 10s visibility %d ground vehicles, air=%s, %d crew, %d pending, %d queued",
+                cars,tostring(air),crew,#e.pending,#e.queue))
+        end
+    end
     local function respond(e,dt)
         e.arm-=dt
-        local job=e.dress[1]
-        if job then
+        e.inspect-=dt
+        if e.inspect<=0 then
+            visual_check(e)
+            e.inspect=if e.age<10 then 0.5 else 2
+        end
+        -- Submit one kit per frame. The renderer can finish these jobs in parallel.
+        for i=#e.dress,1,-1 do
+            local job=e.dress[i]
+            local first=not job.rs
             local ok,done=pcall(V.shop_dress_fast_step,job,1)
-            if not ok or done then table.remove(e.dress,1) end
+            if not ok or done then
+                table.remove(e.dress,i)
+                if M.valid(job.car) then
+                    V.make_visible(job.car,false)
+                    lights(job.car,job.unit.parked==true)
+                end
+            end
+            if first then break end
+        end
+        for _,w in e.vehicles do
+            if w.role=="air" then
+                -- A short approach to a stable hover above the original scene.
+                local t=math.min(1,(e.age-w.created)/4)
+                if not w.hover and M.valid(w.handle) then
+                    local f=0.48*t*t*(3-2*t)
+                    local x,y=w.x+(e.x-w.x)*f,w.y+(e.y-w.y)*f
+                    call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",w.handle,x,y,w.z+3*t,false,false,false,0.0)
+                    w.hover=t>=1
+                end
+            elseif not w.parked then
+                approach(e,w)
+            end
         end
         for i,w in e.members do
             local h=w.handle
@@ -227,8 +349,18 @@ return function(M)
             if not w.issued and e.arm<=0 and V.loadout_wait==nil and #V.native_jobs==0 then
                 e.arm=0.45
                 w.issued=V.native_give(h,w.weapon,{timeout=1.3,on_done=function()
-                    if scene==e then w.next=0 end
+                    if not e.closed then w.next=0 end
                 end})
+            end
+            if w.unit.role~="air" then
+                if not w.unit.parked then continue end
+                if M.vehicle(h)==w.ride then
+                    if w.exitAt and e.age-w.exitAt>2 then
+                        call("PED::_WARP_PED_OUT_OF_VEHICLE","h->",h)
+                        V.make_visible(h,false)
+                    end
+                    continue
+                end
             end
             local target=if #e.targets>0 then e.targets[1+(i-1)%#e.targets] else nil
             if not target or not live(target) or excluded(target) then
@@ -248,10 +380,8 @@ return function(M)
             end
         end
     end
-    function V.clear_response()
-        local e=scene
-        scene,player,hp,scan=nil,nil,nil,0
-        if not e then return end
+    local function dispose(e)
+        e.closed=true
         for _,j in e.dress do pcall(V.shop_dress_cancel,j) end
         for _,w in e.members do
             V.calmed[w.handle]=nil
@@ -259,6 +389,7 @@ return function(M)
         end
         for _,w in e.vehicles do
             local h=w.handle
+            V.remove_blip(w.blip)
             if M.valid(h) then
                 if w.role=="air" then call("ENTITY::FREEZE_ENTITY_POSITION","h,b->",h,false) end
                 if V.tick_me and M.vehicle(V.tick_me)==h then
@@ -271,38 +402,62 @@ return function(M)
         end
         M.log("rapid response: cleared")
     end
+    local function in_range(e,h,r)
+        local x,y,z=pos(h)
+        return x~=nil and (x-e.x)^2+(y-e.y)^2+(z-e.z)^2<=r*r
+    end
+    local function retain(e)
+        for i=#e.targets,1,-1 do
+            local h=e.targets[i]
+            if not live(h) or excluded(h) or not in_range(e,h,130)
+                or (V.threat and V.threat.ped==h and V.threat.hands) then
+                table.remove(e.targets,i)
+            end
+        end
+    end
+    function V.clear_response()
+        player,hp,scan=nil,nil,0
+        for _,e in scenes do dispose(e) end
+        table.clear(scenes)
+    end
     function V.response_tick(me,dt)
         if not M.duty() or not live(me) then
             if player then V.clear_response() end
             return
         end
         if player~=me then V.clear_response() player=me end
-        local e=scene
         scan-=dt
         if scan<=0 then
             scan=0.2
+            for _,e in scenes do retain(e) end
             local peds=V.nearby_peds(me)
             local targets=threats(me,peds)
-            if #targets>0 and not e then
-                start(me,peds,targets)
-                e=scene
+            local nearby=nil
+            for i=#scenes,1,-1 do
+                if in_range(scenes[i],me,100) then nearby=scenes[i] break end
             end
-            if e then
-                e.targets=targets
-                if #targets>0 then e.quiet=0 end
+            if #targets>0 then
+                if not nearby then
+                    start(me,peds,targets)
+                else
+                    for _,h in targets do
+                        if not table.find(nearby.targets,h) then table.insert(nearby.targets,h) end
+                    end
+                end
             end
         end
-        if not e then return end
-        e.age+=dt
-        e.quiet+=dt
-        if e.quiet>=15 then V.clear_response() return end
-        if e.age<=12 and #e.queue>0 then spawn(e,me) end
-        if e.age<=16 then identify(e,me) end
-        if e.age>=10 and not e.reported then
-            e.reported=true
-            M.log(string.format("rapid response: 10s checkpoint %d/%d squads, %d crew, %d pending, %d queued",
-                e.arrived,e.goal,#e.members,#e.pending,#e.queue))
+        for i=#scenes,1,-1 do
+            local e=scenes[i]
+            e.age+=dt
+            e.away=if in_range(e,me,300) then 0 else e.away+dt
+            if e.away>20 then
+                dispose(e)
+                table.remove(scenes,i)
+            else
+                if e.age<=12 and #e.queue>0 then spawn(e,me) end
+                if e.age<=16 then identify(e,me) end
+                respond(e,dt)
+            end
         end
-        respond(e,dt)
     end
 end

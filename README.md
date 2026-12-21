@@ -148,7 +148,9 @@ While on duty, an NPC actively fighting you triggers a radio alert and an automa
 | Below Senior Officer | Three patrol cars with officers |
 | Senior Officer and above | Five patrol cars, an armored SWAT team in a Police Riot and a Police Maverick with a pilot and rifle gunner |
 
-The mod stages cars and officers in nearby clear spaces and holds the helicopter in a hover. It targets ten seconds for patrol deployment. Terrain, streaming and the engine's entity limits can delay or prevent individual spawns. The log reports actual arrivals and counts after ten seconds. Units clear after 15 seconds without an attacker or when you leave duty.
+Patrol cars and the SWAT truck drive in from nearby clear spaces. Their crews get out to fight. Air support moves into a hover over the incident. Look for backup markers on the map. Terrain, streaming and engine limits can delay the ten-second response target. The log distinguishes spawning, deployment and visibility.
+
+Responders are protected from the player’s group. When that setting is unavailable, they receive the same invulnerability as manual backup officers. You can leave them fighting at the original scene. They clear after you spend more than 20 consecutive seconds over 300 metres from that scene. Coming back within 300 metres resets the timer. Going off duty clears the response immediately. A vehicle you are using is released to the game instead of being deleted under you.
 
 ## Stops and custody
 

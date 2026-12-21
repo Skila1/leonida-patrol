@@ -3002,6 +3002,7 @@ local function update_police_cars(me: string, dt: number)
     V.unlock_accum = 0
     local _, station_d = nearest_station(me)
     for _, veh in V.nearby_vehicles(me) do
+        if V.response_owns(veh) then continue end
         local ok_m, model = call("ENTITY::GET_ENTITY_MODEL", "h->u64", veh)
         if ok_m and type(model) == "string" then
             local drv = driver_of(veh)
@@ -3913,7 +3914,7 @@ do
         duty=function() return on_duty end, stop=function() return stop end,
         prisoners=function() return prisoners end,
     }
-    services.buffer=handle_buf
+    services.buffer,services.mark=handle_buf,follow_blip
     require("leonida_patrol_dispatch")(services)
     require("leonida_patrol_response")(services)
     require("leonida_patrol_beat")(services)

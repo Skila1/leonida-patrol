@@ -8,6 +8,8 @@ yet: if something misbehaves, please open an issue with your `vise.log`.
 ## Unreleased
 
 ### Patrol and dispatch
+- Restore backup visibility and opacity after spawning and fitting vehicle parts. Add backup markers, driven approaches and crew exits.
+- Protect response crews from player damage. Keep them at the incident and clear the scene after more than 20 continuous seconds beyond 300 metres.
 - Automatically send three patrol cars during on-duty attacks. Senior Officers receive five cars plus SWAT and a helicopter crew. Check ongoing combat on reload and avoid dispatching another group for each hit.
 - Let tow trucks reach the vehicle from any side. Keep the load parallel to the truck and align the chassis heights.
 - Senior Officers can search every compartment in one action. Interrupted searches leave the previous findings intact.
