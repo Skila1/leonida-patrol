@@ -40,13 +40,14 @@ ticket, arrest or let them go. Get it wrong and it costs you.
 
 ## Getting started
 
-**Install.** Download **`LeonidaPatrolLauncher.exe`** from the
-[latest release](https://github.com/Zockernext/leonida-patrol/releases/latest), put it in a folder of its own and run it.
+**Install this fork.** Close the game, download and extract [the main branch](https://github.com/Skila1/leonida-patrol/archive/refs/heads/main.zip), then merge both the `plugins` and `scripts` folders into your VISE runner directory. Keep your existing VISE libraries and saved data. On Windows with VISE installed, you can also run `.\installer\install.ps1 -Target "D:\Game"` from PowerShell, substituting the path to your runner. Restart the game after changing plugins.
+
+**Launcher builds.** Use a launcher built from this fork for the changes below. The original author's launcher downloads the original mod.
 On install it downloads the mod files of its version from this repository into that folder (internet needed the first
 time; every file is checked, and files that are already there are not downloaded again). It does everything:
 it looks for your game runner (LarpCity, VODKA) and VISE, **installs or updates VISE to its newest release**
-(downloaded from the VISE repository and checked against its checksums; without a connection the VISE 0.8.0 inside the launcher is used), copies the mod into the `scripts` folder, installs three plugins,
-`leonida_native.asi` (uniform and weapon store), `leonida_rs.asi` (backup, locker room, traffic, radio voice and more) and `leonida_ui.asi` (sharper menus; restart the game once) and sets three values in `vise.ini`:
+(downloaded from the VISE repository and checked against its checksums; without a connection the VISE 0.8.0 inside the launcher is used), copies the mod into the `scripts` folder, installs four plugins,
+`leonida_native.asi` (inventory), `leonida_outfit.asi` (uniform checks), `leonida_rs.asi` (backup, locker room, traffic, radio voice and more) and `leonida_ui.asi` (sharper menus; restart the game once) and sets three values in `vise.ini`:
 `enable_overlay = true`, `max_source_bytes = 262144` and `tick_hz = 144` (VISE's default of 60 made the on-screen
 display flicker on some runners). Your old `vise.ini` is kept as `vise.ini.leonida-backup`, and your saved progress is never touched.
 If something does not work, press **SHOW vise.log** in the launcher and send that file with your report.
@@ -62,7 +63,7 @@ LeonidaPatrolLauncher.exe -Uninstall           remove the mod, keep your saved d
 <details>
 <summary>Installing by hand</summary>
 
-Install VISE 0.5.x yourself (`Install-VISE.cmd` from the VISE Runner Bundle), set the three `vise.ini` values above, then copy this repo's `scripts` folder next
+Install VISE 0.8.0 or newer (`Install-VISE.cmd` from the VISE Runner Bundle), set the three `vise.ini` values above, then copy this repo's `scripts` and `plugins` folders next
 to your runner `.exe`:
 
 ```
@@ -209,11 +210,13 @@ These parts are built but haven't been tested in the game. Expect bugs:
 
 ## The plugins
 
-The plugin `plugins/leonida_ui.asi` draws the backup menu, weapon store and weapon mods in its own window, so they look sharper. Its source is in [`plugin-ui`](plugin-ui). Without it the game draws them.
+The plugin `plugins/leonida_ui.asi` draws the locker room, uniform shop, backup menu, weapon store and weapon mods in its own window, so they look sharper. Its source is in [`plugin-ui`](plugin-ui). Without it the game draws them.
 
 The plugin `plugins/leonida_rs.asi` runs backup, locker room, traffic, partner, car parts, teleport and the radio voice. Its source is in [`plugin-rs`](plugin-rs).
 
-The small plugin `plugins/leonida_native.asi` gives out weapons and builds the uniform with your own face. Its source is in [`plugin-src`](plugin-src). Build it with CMake against the VISE SDK (`-DCMAKE_PREFIX_PATH=<sdk folder>`). The mod also runs without it, then weapons, armed suspects and the own-head uniform are missing.
+The bundled inventory plugin `plugins/leonida_native.asi` is newer than the published inventory source. Keep the bundled binary. Build the separate read-only uniform reader `plugins/leonida_outfit.asi` from `plugin-src` with the VISE SDK and the CMake target `leonida_outfit`. If the reader is missing or a uniform is incomplete, the shop keeps the current outfit.
+
+Run `python tests/run_locker.py` with the Luau CLI on PATH for simulated locker tests. Run `cargo test --release` from `plugin-rs` for the Rust tests.
 
 ## Credits
 

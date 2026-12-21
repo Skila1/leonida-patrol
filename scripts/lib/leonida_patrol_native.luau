@@ -107,13 +107,6 @@ return function(M: any)
         log("native: call " .. hash .. " " .. args .. " (seq " .. tostring(V.native_seq) .. ")")
     end
 
-    -- The uniform on the player's own body: dst = a copy of the player as they are now, own = their own clothes (says what
-    -- is body), src = a copy of an officer (the clothes). Item lists: .data/leonida_native_uniform_list.txt.
-    function V.native_uniform(own: number, dst: number, src: number, pieces: string?)
-        send({ op = "uniform", own = own, dst = dst, src = src, pieces = pieces or "" })
-        log(string.format("native: uniform own %d, officer %d -> %d (seq %d)", own, src, dst, V.native_seq))
-    end
-
     function V.native_ping()
         send({ op = "ping" })
         V.native_call_test_t = 0.6 -- then one harmless call: GET_ENTITY_HEALTH of the player (the log shows 'call ... ret')

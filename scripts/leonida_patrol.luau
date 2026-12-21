@@ -4471,7 +4471,8 @@ V.tick_body = function(dt: number)
     end
     MT.lap("menu")
     -- keys work even before natives are ready; they only queue work
-    if key_duty() or pad_chord("DPAD_DOWN") then want_duty = true end
+    local menu_has_input = V.panel ~= nil or V.bk ~= nil or V.sync_list ~= nil or V.ui_busy
+    if not menu_has_input and (key_duty() or pad_chord("DPAD_DOWN")) then want_duty = true end
     -- a pending dispatch call is taken with a single D-pad Right press
     -- (only while one is waiting, so the game keeps D-pad Right otherwise)
     local plain_right = offer ~= nil and V.show == nil and not vise.input.pad_is_down("LB")
@@ -4515,7 +4516,7 @@ V.tick_body = function(dt: number)
         V.l3_taps += 1
         V.l3_timer = C.DOUBLE_TAP_S
     end
-    if key_hud() then
+    if not menu_has_input and key_hud() then
         show_hud = not show_hud
         vise.storage.set("show_hud", show_hud)
     end
@@ -5239,6 +5240,7 @@ end)
 
 local function cleanup(reason: string?)
     V.drop_command_prompt()
+    V.cancel_uniform_job()
     V.drop_officers()
     if reason == "reload" then
         -- the new version takes the work over (V.load_work): keep the suspect, the

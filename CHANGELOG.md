@@ -7,6 +7,11 @@ yet: if something misbehaves, please open an issue with your `vise.log`.
 
 ## Unreleased
 
+### Locker room and stability
+- The locker and uniform menus reuse unchanged frames and ignore held confirmation buttons when opening a new panel.
+- Uniform changes wait for a complete outfit before replacing the current one. Install the new leonida_outfit.asi plugin alongside the three existing plugins.
+- Traffic orders now check for changed drivers and deleted vehicles. Old light and siren commands are cancelled when switching cars.
+
 ### Added
 - **12 interactive calls** *(experimental)*: domestic disturbance, fight outside a bar, shoplifter held by staff, loud party, trespasser who refuses to leave, car break-in, robbery in progress, welfare check, missing person, hit and run with the victim waiting, road rage with the victim waiting, abandoned vehicle. Each call has a hidden truth (who did it, whether anyone is hurt, whether the person runs, fights or is innocent), people to talk to (witnesses, victims, a second party you can detain instead), evidence to check, and its own actions (separate them, order them to leave, bring a missing person back, call an ambulance, tow the car). At the end a case note says whether you got it right, with XP and reputation for it. Talk to the people with the game's TALK prompt or the stop key; the call's own rows are under "About the call" in the stop menu.
 - **Call types page:** F4 > "Leonida Patrol: Call types" switches every kind of call on or off.

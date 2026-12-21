@@ -1,0 +1,18 @@
+"""Run the locker tests with the standalone Luau CLI and a simulated VISE host."""
+from pathlib import Path
+from subprocess import run
+from tempfile import TemporaryDirectory
+import sys
+
+root = Path(__file__).resolve().parents[1]
+modules = ["local modules = {}", "local function require(name) return modules[name] end"]
+for part in ("ownui", "outfit", "uniform", "screens"):
+    name = "leonida_patrol_" + part
+    source = (root / "scripts/lib" / (name + ".luau")).read_text(encoding="utf-8")
+    modules.append(f'modules["{name}"] = (function()\n{source}\nend)()')
+
+test = (root / "tests/locker.luau").read_text(encoding="utf-8")
+with TemporaryDirectory() as tmp:
+    script = Path(tmp) / "locker.luau"
+    script.write_text(test.replace("-- MODULES", "\n".join(modules)), encoding="utf-8")
+    run([sys.argv[1] if len(sys.argv) > 1 else "luau", str(script)], check=True)

@@ -8,9 +8,12 @@
 #define NOMINMAX
 #endif
 #include <Windows.h>
+#include <Psapi.h>
 #include <intrin.h>
 
 #include <algorithm>
+#include <chrono>
+#include <unordered_map>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -128,6 +131,20 @@ std::uintptr_t image_base() noexcept
     const ULONGLONG now = GetTickCount64();
     if (now < next_try.load(std::memory_order_acquire)) return 0u;
     next_try.store(now + 10000u, std::memory_order_release);
+    // VODKA loads the game as a DLL. Check the loader list first, so opening the
+    // uniform shop does not have to walk a large process address space.
+    HMODULE modules[1024]{};
+    DWORD needed = 0;
+    if (K32EnumProcessModules(GetCurrentProcess(), modules, sizeof(modules), &needed)) {
+        for (const auto module : modules) {
+            if (!module) break;
+            const auto candidate = reinterpret_cast<std::uintptr_t>(module);
+            if (pe_matches(candidate)) {
+                g_base.store(candidate, std::memory_order_release);
+                return candidate;
+            }
+        }
+    }
     std::uintptr_t cursor = 0x10000u;
     MEMORY_BASIC_INFORMATION mbi{};
     while (VirtualQuery(reinterpret_cast<const void*>(cursor), &mbi, sizeof(mbi)) != 0u) {
@@ -847,20 +864,40 @@ constexpr Category kCategories[] = {
 };
 
 // Walks the item catalogs once and fills in the category of every item in the list.
-void fill_categories(std::uintptr_t base, std::vector<OutfitItem>& items) noexcept
+bool fill_categories(std::uintptr_t base, std::vector<OutfitItem>& items, CatalogCursor& cursor, bool sliced)
 {
     std::uint32_t n = 0u;
     std::uintptr_t cats = 0u;
     if (!read_val(base + kRvaOutfitCatalogCount, n) || n == 0u || n > 4u ||
         !read_val(base + kRvaOutfitCatalogs, cats) || cats < 0x10000u)
-        return;
-    RegionCache groups_rc{}, items_rc{};
-    for (std::uint32_t b = 0u; b < n; ++b) {
+        return true;
+    // Only cache category data, never live collection pointers or item variants.
+    static std::unordered_map<std::uint32_t, OutfitItem> known;
+    if (known.size() > 8192) known.clear();
+    std::unordered_multimap<std::uint32_t, OutfitItem*> missing;
+    for (auto& item : items) {
+        if (item.slot) continue;
+        const auto cached = known.find(item.item);
+        if (cached == known.end()) missing.emplace(item.item, &item);
+        else {
+            const auto variant = item.variant;
+            item = cached->second;
+            item.variant = variant;
+        }
+    }
+    if (missing.empty()) return true;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1);
+    RegionCache groups_rc{}, items_rc{}, tags_rc{};
+    for (std::uint32_t b = cursor.catalog; b < n; ++b, cursor.group = 0) {
         RawOutfitCatalog cat{};
         if (!read_val(cats + static_cast<std::uintptr_t>(b) * sizeof(cat), cat) || cat.ready != 1u ||
             cat.groups < 0x10000u || cat.dense_array < 0x10000u || cat.groups_n == 0u || cat.groups_n > 65536u)
             continue;
-        for (std::uint32_t g = 0u; g < cat.groups_n; ++g) {
+        for (std::uint32_t g = cursor.group; g < cat.groups_n; ++g) {
+            if (sliced && g != cursor.group && (g % 64 == 0) && std::chrono::steady_clock::now() >= deadline) {
+                cursor = {b, g};
+                return false;
+            }
             std::uint8_t raw[0xD0]{};
             if (!read_cached(cat.groups + static_cast<std::uintptr_t>(g) * 0xD0u, raw, sizeof(raw), groups_rc)) break;
             for (std::uint32_t s = 0u; s < 16u; ++s) {
@@ -869,8 +906,10 @@ void fill_categories(std::uintptr_t base, std::vector<OutfitItem>& items) noexce
                 std::memcpy(&hash, raw + 0x10u + s * 12u, 4u);
                 std::memcpy(&dense, raw + 0x14u + s * 12u, 4u);
                 if (hash == 0u || dense >= cat.count) continue;
-                for (OutfitItem& it : items) {
-                    if (it.item != hash || it.slot != 0u) continue;
+                const auto matches = missing.equal_range(hash);
+                for (auto m = matches.first; m != matches.second; ++m) {
+                    auto& it = *m->second;
+                    if (it.slot != 0u) continue;
                     std::uint8_t rec[0x40]{};
                     if (!read_cached(cat.dense_array + static_cast<std::uintptr_t>(dense) * 0x58u, rec, sizeof(rec), items_rc))
                         continue;
@@ -881,18 +920,26 @@ void fill_categories(std::uintptr_t base, std::vector<OutfitItem>& items) noexce
                     std::memcpy(&tag_n, rec + 0x38u, 2u);
                     for (std::uint32_t k = 0u; k < tag_n && k < 8u; ++k) {
                         std::uint32_t tag = 0u;
-                        if (read_val(tag_ptr + static_cast<std::uintptr_t>(k) * 0x18u, tag) && tag != 0u)
+                        if (read_cached(tag_ptr + static_cast<std::uintptr_t>(k) * 0x18u, &tag, sizeof(tag), tags_rc) && tag != 0u)
                             it.tags[it.tag_count++] = tag;
                     }
+                    if (it.slot) known[hash] = it;
                 }
             }
         }
     }
+    return true;
 }
 
 } // namespace
 
-bool read_outfit(std::uint32_t collection, std::vector<OutfitItem>& out) noexcept
+bool resolve_outfit(std::vector<OutfitItem>& items, CatalogCursor& cursor)
+{
+    const auto base = image_base();
+    return !base || fill_categories(base, items, cursor, true);
+}
+
+bool read_outfit(std::uint32_t collection, std::vector<OutfitItem>& out, bool classify) noexcept
 {
     out.clear();
     const std::uintptr_t base = image_base();
@@ -910,9 +957,10 @@ bool read_outfit(std::uint32_t collection, std::vector<OutfitItem>& out) noexcep
         !read_val(entry + 0x50u, pairs) || count > kMaxOutfitItems)
         return false;
     try {
+        std::uint32_t entries[kMaxOutfitItems][2]{};
+        if (count && !read_bytes(pairs, entries, count * sizeof(entries[0]))) return false;
         for (std::uint32_t i = 0u; i < count; ++i) {
-            std::uint32_t pair[2]{};
-            if (!read_val(pairs + static_cast<std::uintptr_t>(i) * 8u, pair)) return false;
+            const auto& pair = entries[i];
             if (pair[0] == 0u) continue;
             OutfitItem it{};
             it.item = pair[0];
@@ -922,7 +970,11 @@ bool read_outfit(std::uint32_t collection, std::vector<OutfitItem>& out) noexcep
     } catch (...) {
         return false;
     }
-    fill_categories(base, out);
+    if (classify) {
+        CatalogCursor cursor{};
+        try { fill_categories(base, out, cursor, false); }
+        catch (...) { return false; }
+    }
     return true;
 }
 

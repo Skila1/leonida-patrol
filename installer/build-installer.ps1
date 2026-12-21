@@ -1,6 +1,5 @@
 ﻿# Builds LeonidaPatrolLauncher.exe (logo, VISE bundle, plugin and the list of mod files embedded).
-# The launcher downloads the mod files from the repo at tag v<version>. The list comes from the last commit, so for a
-# release: commit, then build, then tag that commit. -FilesUrl / -Out are for tests.
+# Build from a committed revision. The launcher verifies downloads against that same revision.
 # Needs only the .NET Framework compiler that ships with Windows, and git.
 param([string]$FilesUrl = "", [string]$Out = "")
 $ErrorActionPreference = "Stop"
@@ -49,7 +48,7 @@ $ig.DrawImage($img, (New-Object Drawing.Rectangle 0, 0, 256, 256), (New-Object D
 $ig.Dispose(); $img.Dispose(); $ib.Save($iconPng, [Drawing.Imaging.ImageFormat]::Png); $ib.Dispose()
 
 $version = (Get-Content (Join-Path $root "mods.json") -Raw | ConvertFrom-Json).version
-if (-not $FilesUrl) { $FilesUrl = "https://raw.githubusercontent.com/Zockernext/leonida-patrol/v$version/" }
+if (-not $FilesUrl) { $FilesUrl = "https://raw.githubusercontent.com/Skila1/leonida-patrol/$(git -C $root rev-parse HEAD)/" }
 if (-not $Out) { $Out = Join-Path $root "LeonidaPatrolLauncher.exe" }
 $cs = (Get-Content (Join-Path $PSScriptRoot "Installer.cs") -Raw).Replace("@VERSION@", $version).Replace("@FILESURL@", $FilesUrl)
 $csPath = Join-Path $tmp "Installer.cs"
@@ -58,7 +57,7 @@ $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $refs = @("/r:System.Windows.Forms.dll", "/r:System.Drawing.dll", "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll")
 $viseZip = Join-Path $PSScriptRoot "vise-bundle.zip"
 if (-not (Test-Path $viseZip)) { throw "installer\vise-bundle.zip is missing (the VISE Runner Bundle zip, see zwischenstand)" }
-$res = @("/resource:$viseZip,vise_bundle.zip", "/resource:$listPath,files.txt", "/resource:$logoPath,logo.jpg", "/resource:$iconPng,icon.png", "/resource:$(Join-Path $root 'plugins\leonida_native.asi'),leonida_native.asi", "/resource:$(Join-Path $root 'plugins\leonida_rs.asi'),leonida_rs.asi", "/resource:$(Join-Path $root 'plugins\leonida_ui.asi'),leonida_ui.asi")
+$res = @("/resource:$viseZip,vise_bundle.zip", "/resource:$listPath,files.txt", "/resource:$logoPath,logo.jpg", "/resource:$iconPng,icon.png", "/resource:$(Join-Path $root 'plugins\leonida_native.asi'),leonida_native.asi", "/resource:$(Join-Path $root 'plugins\leonida_rs.asi'),leonida_rs.asi", "/resource:$(Join-Path $root 'plugins\leonida_ui.asi'),leonida_ui.asi", "/resource:$(Join-Path $root 'plugins\leonida_outfit.asi'),leonida_outfit.asi")
 
 # pass 1: plain build, only used to draw the icon (same drawing code as the program)
 $probe = Join-Path $tmp "probe.exe"

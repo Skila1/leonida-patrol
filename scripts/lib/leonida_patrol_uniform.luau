@@ -36,6 +36,7 @@ return function(M: any)
     function V.forget_uniform()
         V.own_coll, V.cop_coll, V.uniform_worn, V.custom_coll = nil, nil, false, nil
         V.officers, V.fetch, V.look_want, V.look_t = {}, nil, false, nil
+        V.head_job, V.dress, V.shop_pick, V.vest_want = nil, nil, nil, false
         vise.storage.remove("uniform_custom_coll")
         vise.storage.remove("uniform_own_coll")
         vise.storage.remove("uniform_head_coll")
@@ -284,16 +285,16 @@ return function(M: any)
 
     -- The bought Body Armor goes into every uniform (the uniform takes all other clothes off). The same insert
     -- native and variant as the plugin's uniform step uses.
-    local function add_vest(coll: number)
+    function V.add_vest(coll: number)
         local ok, added = call("0x702229C7017811F7", "i32,u64->b", coll,
             string.format("0x44E21C90%08X", V.vest_item :: number))
         log(string.format("uniform: vest 0x%08X into the outfit: %s", V.vest_item :: number, tostring(ok and added)))
     end
 
     -- starts loading a collection onto the player; what = "uniform" | "own"
-    function V.outfit_put_on(coll: number, what: string): boolean
-        if what == "uniform" and V.vest_item ~= nil then
-            add_vest(coll)
+    function V.outfit_put_on(coll: number, what: string, prepared: boolean?): boolean
+        if not prepared and what == "uniform" and V.vest_item ~= nil then
+            V.add_vest(coll)
         end
         local ok, taken = pcall(vise.native.call, "VISE::_LOAD_OUTFIT_COLLECTION", "i32->b", coll)
         if ok and taken == true then
@@ -332,11 +333,9 @@ return function(M: any)
         return nil
     end
 
-    -- The officer's clothes on the player's own body. Our plugin (LeonidaNative, op "uniform") works on a copy of the
-    -- player: their clothes come off, the officer's go on, then the shop's parts from the other officer copies. The items
-    -- only exist while such an officer is loaded, so with none nearby one is spawned, hidden, copied and deleted again
-    -- once the player is dressed.
-    C.HEAD_WAIT_S = 1.2 -- the plugin looks at its command file every 0.1 s
+    -- Only a verified, loaded copy replaces the last good one.
+    require("leonida_patrol_outfit")(M)
+    C.LOOK_SETTLE_S = 0.18
     C.FETCH_DRESS_S = 1.0 -- a spawned officer needs a moment before he is dressed
     C.FETCH_GIVE_UP_S = 15 -- a model the game has not loaded yet took 5.6 s (2026-12-19)
     V.head_job = nil :: any -- { t }
@@ -385,7 +384,7 @@ return function(M: any)
     -- the officer for the next department in the job: a kept one, one nearby, else a spawned one
     local function fetch_next(me: string, j: any): boolean
         local model: string = model_of(j.need[j.n], j.sex) :: string
-        j.model, j.waited, j.x = model, 0.0, nil
+        j.model, j.waited, j.x, j.next_scan = model, 0.0, nil, nil
         local c = kept(model)
         if c ~= nil then
             j.ped = c.ped
@@ -428,37 +427,6 @@ return function(M: any)
         return true
     end
 
-    -- all copies are there: hand them to the plugin
-    local function put_together(me: string, j: any)
-        if V.look_want then -- the selection moved on: start over with the latest one, the officers are kept
-            drop_fetch()
-            return
-        end
-        if V.look_t ~= nil then
-            log(string.format("uniform: officers copied %.1f s after the selection", V.look_t))
-        end
-        local dst = if V.own_coll ~= nil and V.native_uniform ~= nil then V.outfit_copy(me) else nil
-        if dst == nil then
-            log("uniform: no plugin or no copy of the player, nothing changed")
-            drop_fetch()
-            return
-        end
-        V.outfit_release(V.cop_coll)
-        V.cop_coll = dst
-        V.store_outfit_state()
-        local parts: { string } = {}
-        for _, row in C.SHOP do
-            local dept = V.pieces[row.id]
-            local coll = if dept == 0 then 0 elseif dept ~= nil and dept ~= j.need[1] then j.colls[dept] else nil
-            if coll ~= nil then
-                table.insert(parts, coll .. ":" .. row.slots)
-            end
-        end
-        V.native_uniform(V.own_coll :: number, dst :: number, j.colls[j.need[1]], table.concat(parts, ";"))
-        V.head_job = { t = 0.0 }
-        j.done, j.waited = true, 0.0
-    end
-
     local function update_fetch(me: string, dt: number)
         local j = V.fetch
         if j == nil then
@@ -467,13 +435,17 @@ return function(M: any)
         j.waited += dt
         if j.done then
             -- the items only exist while the officers are loaded: keep them until the player is dressed
-            if (V.head_job == nil and V.dress == nil) or j.waited >= 10 then
+            if V.head_job == nil and V.dress == nil then
                 drop_fetch()
             end
             return
         end
+        if V.look_want and j.ped ~= nil then drop_fetch() return end
         local coll: number? = nil
         if j.ped == nil then
+            -- Spawn streaming can take seconds. Avoid scanning every nearby ped every frame.
+            if j.waited < (j.next_scan or 0) then return end
+            j.next_scan = j.waited + 0.12
             j.ped = find_model(me, j.model, j.x, j.y)
             if j.ped ~= nil then
                 V.officers[j.model] = { ped = j.ped, ours = true }
@@ -502,35 +474,15 @@ return function(M: any)
             j.colls[j.need[j.n]] = coll
         elseif j.n == 1 then -- no base uniform: try again later
             V.uniform_retry = if V.uniform_off then -1 else C.UNIFORM_RETRY_S
+            V.restore_selection()
             hint("UNIFORM SHOP", "That uniform did not load. Pick it again.", 4)
             drop_fetch()
             return
         end
         j.n += 1
         if j.need[j.n] == nil or not fetch_next(me, j) then
-            put_together(me, j)
+            V.prepare_uniform(me, j)
         end
-    end
-
-    local function update_head(dt: number)
-        local j = V.head_job
-        if j == nil then
-            return
-        end
-        j.t += dt
-        if j.t < C.HEAD_WAIT_S then
-            return
-        end
-        V.head_job = nil
-        if V.cop_coll == nil or not M.on_duty() or V.dress ~= nil then
-            return
-        end
-        if V.outfit_put_on(V.cop_coll, "uniform") then
-            return
-        end
-        V.cop_coll = nil
-        V.store_outfit_state()
-        V.uniform_retry = if V.uniform_off then -1 else C.UNIFORM_RETRY_S
     end
 
     function V.piece_label(id: string): string
@@ -556,7 +508,6 @@ return function(M: any)
                 V.uniform_pick = (V.uniform_pick - 1 + dir) % #C.UNIFORMS + 1
             until model_of(V.uniform_pick, sex) ~= nil
             V.pieces = {}
-            vise.storage.set("uniform_pick", V.uniform_pick)
         else
             -- choices: nil (as the whole uniform), each other department, 0 (left off)
             local list: { any } = { "std" }
@@ -573,13 +524,13 @@ return function(M: any)
             local nxt = list[(at - 1 + dir) % #list + 1]
             V.pieces[row.id] = if nxt == "std" then nil else nxt
         end
-        vise.storage.set("uniform_pieces", V.pieces)
+        V.look_revision = (V.look_revision or 0) + 1
         V.look_want, V.look_t = true, 0.0
     end
 
     -- true once when a selection is waiting and nothing is at work
     function V.take_queued(): boolean
-        if not V.look_want or V.fetch ~= nil or V.head_job ~= nil or V.dress ~= nil then
+        if not V.look_want or (V.look_t or 0) < C.LOOK_SETTLE_S or V.fetch ~= nil or V.head_job ~= nil or V.dress ~= nil then
             return false
         end
         V.look_want = false
@@ -590,13 +541,16 @@ return function(M: any)
         if V.uniform_off or V.story_ped ~= nil or V.morph_enabled or not M.on_duty() then
             return
         end
-        V.outfit_release(V.custom_coll) -- the saved own look would win over the pick
-        V.custom_coll = nil
         if V.own_coll == nil then
             V.own_coll = V.outfit_copy(me)
+            if V.own_coll == nil then
+                V.fail_uniform("Could not save your current clothes.")
+                return
+            end
+            V.store_outfit_state()
         end
-        V.store_outfit_state()
         if not make_look(me) then
+            V.restore_selection()
             hint("UNIFORM SHOP", "No uniform to be had right now.", 4)
         end
     end
@@ -607,6 +561,7 @@ return function(M: any)
         end
         if V.own_coll == nil then
             V.own_coll = V.outfit_copy(me)
+            if V.own_coll == nil then return end
             V.store_outfit_state()
         end
         -- wearing armour already (a vest put on before duty): the uniform keeps it
@@ -643,14 +598,8 @@ return function(M: any)
         V.look_want, V.look_t = false, nil
         drop_fetch()
         V.drop_officers()
-        if V.dress ~= nil and V.dress.what == "uniform" then
-            V.dress = nil -- still loading: never mind
-        end
-        if V.head_job ~= nil then -- stopped while the plugin was at work: the look may be half done
-            V.head_job = nil
-            V.outfit_release(V.cop_coll)
-            V.cop_coll = nil
-        end
+        V.cancel_uniform_job()
+        V.restore_selection()
         if not V.uniform_worn then
             V.uniform_worn = false
             V.outfit_release(V.own_coll) -- never needed
@@ -661,8 +610,7 @@ return function(M: any)
         if V.own_coll ~= nil and not V.uniform_off and V.outfit_put_on(V.own_coll :: number, "own") then
             return
         end
-        V.uniform_worn = false
-        V.own_coll = nil
+        -- Keep the backup so a later duty change can retry restoration.
         V.store_outfit_state()
         hint("UNIFORM", "Could not put your own clothes back on. Change at a wardrobe or clothes store.", 6)
     end
@@ -686,18 +634,17 @@ return function(M: any)
             V.look_t += dt
         end
         update_fetch(me, dt)
-        update_head(dt)
+        V.update_head(me, dt)
         -- bought on duty: the current look again, this time with the vest
-        if V.vest_want and V.dress == nil and V.head_job == nil and V.fetch == nil then
+        if V.vest_want and not V.look_want and V.dress == nil and V.head_job == nil and V.fetch == nil then
             V.vest_want = false
             if V.own_coll == nil then
                 V.own_coll = V.outfit_copy(me)
             end
-            local coll = V.outfit_copy(me)
+            local coll = if V.own_coll ~= nil then V.outfit_copy(me) else nil
             if coll ~= nil then
                 if V.outfit_put_on(coll, "uniform") then
-                    V.outfit_release(V.cop_coll)
-                    V.cop_coll = coll
+                    V.dress.candidate, V.dress.me, V.dress.vest = true, me, true
                 else
                     V.outfit_release(coll)
                 end
@@ -719,7 +666,7 @@ return function(M: any)
             V.store_outfit_state()
             hint("UNIFORM", "Saved uniform look removed. The next uniform is copied from an officer again.", 5)
         end
-        if V.save_look_want and V.dress == nil then
+        if V.save_look_want and V.dress == nil and V.fetch == nil and not V.look_want then
             V.save_look_want = false
             local coll = V.outfit_copy(me)
             if coll ~= nil then
@@ -742,13 +689,26 @@ return function(M: any)
             if not vise.native.call("MISC::_HAS_OUTFIT_REQUEST_LOADED", "h->b", req) then
                 return false
             end
-            vise.native.call("INVENTORY::_APPLY_INVENTORY_ITEM_TO_PED", "h,h,b->b", me, req, false)
-            return true
+            if d.candidate and (V.look_want or d.me ~= me or not M.on_duty()) then
+                d.cancelled = true
+                return false
+            end
+            local applied = vise.native.call("INVENTORY::_APPLY_INVENTORY_ITEM_TO_PED", "h,h,b->b", me, req, false)
+            d.refused = applied ~= true
+            return applied == true
         end)
-        if ok and not done and d.waited <= C.OUTFIT_LOAD_GIVE_UP_S then
+        if ok and not done and not d.cancelled and not d.refused and d.waited <= C.OUTFIT_LOAD_GIVE_UP_S then
             return
         end
         V.dress = nil
+        if d.candidate then
+            if not ok or not done then
+                V.outfit_release(d.coll)
+                V.fail_uniform(if d.cancelled then "Selection changed." else "Uniform could not be applied.")
+                return
+            end
+            V.commit_uniform(d.coll, d.vest)
+        end
         if ok and done then
             log(string.format("uniform: %s outfit on after %.1f s", d.what, d.waited))
             if V.look_t ~= nil and d.what == "uniform" and not V.look_want then
@@ -771,14 +731,15 @@ return function(M: any)
             V.uniform_off = true
         end
         if d.what == "uniform" and d.custom then
+            V.outfit_release(d.coll)
             V.custom_coll = nil -- the saved look did not load: fall back to an officer
             V.uniform_retry = if V.uniform_off then -1 else 2
         elseif d.what == "uniform" then
+            V.outfit_release(d.coll)
             V.cop_coll = nil -- copy again from the next officer
             V.uniform_retry = if V.uniform_off then -1 else C.UNIFORM_RETRY_S
         else
-            V.uniform_worn = false
-            V.own_coll = nil
+            -- Keep the last usable copy on a failed restore.
             hint("UNIFORM", "Could not put your own clothes back on. Change at a wardrobe or clothes store.", 6)
         end
         V.store_outfit_state()

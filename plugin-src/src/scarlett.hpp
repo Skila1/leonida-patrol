@@ -54,7 +54,10 @@ struct OutfitItem {
 };
 
 // The items of a live outfit collection, categories filled in. False when the handle or the layout does not check out.
-[[nodiscard]] bool read_outfit(std::uint32_t collection, std::vector<OutfitItem>& out) noexcept;
+[[nodiscard]] bool read_outfit(std::uint32_t collection, std::vector<OutfitItem>& out, bool classify = true) noexcept;
+struct CatalogCursor { std::uint32_t catalog = 0, group = 0; };
+// False means more catalog groups remain for the next game tick.
+bool resolve_outfit(std::vector<OutfitItem>& items, CatalogCursor& cursor);
 
 // The raw 0x80-byte record of a collection, for analysis.
 [[nodiscard]] bool read_outfit_record(std::uint32_t collection, std::uint8_t (&out)[0x80]) noexcept;

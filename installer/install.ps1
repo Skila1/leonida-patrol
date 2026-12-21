@@ -145,7 +145,7 @@ if (-not (Test-ViseFolder $Target)) {
     exit 1
 }
 $Scripts = Join-Path $Target "scripts"
-$Plugins = "leonida_native", "leonida_rs", "leonida_ui"
+$Plugins = "leonida_native", "leonida_rs", "leonida_ui", "leonida_outfit"
 
 # The running game locks a loaded plugin: it can be moved, but not overwritten.
 function Move-OldPlugin($name) {

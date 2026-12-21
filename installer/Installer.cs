@@ -1211,8 +1211,8 @@ class MainForm : Form
     static bool SetPlugins(string target, bool install)
     {
         bool native = SetPlugin(target, install, "leonida_native"), rs = SetPlugin(target, install, "leonida_rs"),
-            ui = SetPlugin(target, install, "leonida_ui");
-        return native || rs || ui;
+            ui = SetPlugin(target, install, "leonida_ui"), outfit = SetPlugin(target, install, "leonida_outfit");
+        return native || rs || ui || outfit;
     }
 
     // The game keeps a loaded plugin locked: it can be renamed but not overwritten, so the old one moves to
@@ -1327,7 +1327,7 @@ class MainForm : Form
     }
 
     // ---- mod files: next to this exe, fetched from the repo when missing ---------------------------
-    const string FilesUrl = "@FILESURL@"; // the repo at this version's tag
+    const string FilesUrl = "@FILESURL@"; // the fork at the build commit
     static string ExeDir { get { return Path.GetDirectoryName(Application.ExecutablePath); } }
     bool busy; // Download() pumps window messages, so a second click must not start a second run
 
@@ -1528,7 +1528,7 @@ class MainForm : Form
     }
 
     // ---- update from GitHub ------------------------------------------------------------------------
-    const string Repo = "Zockernext/leonida-patrol";
+    const string Repo = "Skila1/leonida-patrol";
     string updTag, updUrl, updSha;
     static string CfgDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LeonidaPatrolLauncher"); } }
     // config.txt holds one key=value per line; writing one key keeps the others

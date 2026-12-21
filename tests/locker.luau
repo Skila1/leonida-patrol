@@ -1,0 +1,145 @@
+-- Run with the Luau CLI through tests/run_locker.py, which injects the game modules.
+local callbacks, storage, held, down, requests = {}, {}, {}, {}, {}
+local applied, loads, writes, paints = 0, 0, 0, 0
+local accept, insert, ready, duty = true, true, true, true
+local nextCollection, released = 100, {}
+local function native(name, sig, a, b)
+    if name == "MISC::_REQUEST_OUTFIT_COLLECTION" then nextCollection += 1 return nextCollection end
+    if name == "MISC::_COPY_PED_OUTFIT_TO_COLLECTION" then return true end
+    if name == "MISC::_RELEASE_OUTFIT_COLLECTION" then released[a] = true return end
+    if name == "VISE::_LOAD_OUTFIT_COLLECTION" then loads += 1 return true end
+    if name == "MISC::_GET_APPEARANCE_OF_OUTFIT_COLLECTION" then return "req" end
+    if name == "MISC::_HAS_OUTFIT_REQUEST_LOADED" then return ready end
+    if name == "INVENTORY::_APPLY_INVENTORY_ITEM_TO_PED" then applied += 1 return accept end
+    if name == "PED::IS_PED_MALE" then return true end
+    if name == "0x015459341C6A1F83" or name == "0x702229C7017811F7" then
+        assert(a == nextCollection, "attempt to edit a live uniform")
+        writes += 1
+        return insert
+    end
+    error(name)
+end
+local vise = {
+    native = { call = native }, time = {clock = function() return 1 end},
+    storage = { get = function(k) return storage[k] end, set = function(k,v) storage[k]=v end,
+        remove = function(k) storage[k]=nil end },
+    events = { on = function(name, fn) callbacks[name] = fn end,
+        emit = function(name, data)
+            if name == "lp.outfit.read" then table.insert(requests, data) end
+        end },
+}
+-- MODULES
+local function noop() end
+local C = { LOCKER = {{id="uniform", text="Shop", info="Open", closes=true}, {id="off", text="Off", info="Leave"}} }
+local V = {pay=100, ui_ready=true, block_controls=noop, cap=function(n) return n end, put=noop,
+    draw_prompt=function() return 40 end, money=tostring, put_star=function() return 0 end}
+local M = { C=C, V=V, log=noop, hint=noop, on_duty=function() return duty end, clock_s=function() return 1 end,
+    toasts={}, call=function(...) return true,native(...) end }
+local function input(k) return held[k] == true end
+V.UI = {
+    focus=noop, unfocus=noop, busy=function() return false end,
+    input={held=input,pressed=function(k) return down[k] == true end},
+    draw={height=function() return 1080 end},
+}
+require("leonida_patrol_ownui")(M)
+require("leonida_patrol_uniform")(M)
+require("leonida_patrol_screens")(M)
+callbacks["lp.ui.pong"]()
+V.put=function() paints+=1 end
+held.accept,down.accept=true,true
+assert(V.open_panel("shop",0))
+local function step()
+    local p=V.panel
+    assert(p:update(0.2))
+    p:draw(true)
+    V.ui_flush()
+    assert(not V.panel_off)
+end
+step()
+assert(V.shop_pick==nil)
+local n=paints
+step()
+assert(n>0 and paints==n, "static panel redrawn")
+held,down={}, {down=true}
+step()
+assert(V.panel.sel==2 and paints>n)
+held,down={accept=true},{accept=true}
+step()
+assert(V.shop_pick.row.id=="hat")
+V.shop_pick=nil
+step()
+assert(V.shop_pick==nil)
+held,down={back=true},{back=true,right=true}
+step()
+assert(V.panel.id=="locker" and not V.shop_pick)
+step()
+assert(V.panel.id=="locker")
+V.own_coll,V.cop_coll,V.uniform_worn=1,2,true
+for i=1,12 do
+    V.change_piece("player",C.SHOP[1],1)
+    V.update_uniform("player",0.03)
+end
+assert(#requests==0 and V.look_want and not V.fetch)
+V.look_want=false
+V.restore_selection()
+local top=" CC5BC237:8B3A54BC:B7174333"
+local legs=" 95ECF885:44E21C90:1D4C528A"
+local feet=" 4EFA7DCE:1E2F0834:777EC6EF"
+local full=top..legs..feet
+local function start()
+    V.fetch={need={1},colls={11}}
+    V.prepare_uniform("player",V.fetch)
+end
+local function reply(items)
+    local id=string.match(requests[#requests],"^%d+")
+    callbacks["lp.outfit.items"](id..items)
+    V.update_uniform("player",0.03)
+end
+start()
+reply(full)
+reply(feet)
+assert(writes==0 and loads==0 and released[nextCollection] and V.cop_coll==2)
+start()
+reply(full)
+reply(full)
+reply(feet)
+assert(loads==0 and V.cop_coll==2)
+start()
+insert=false
+reply(full)
+reply(full)
+assert(not V.head_job and loads==0 and not released[2])
+insert=true
+start()
+V.update_uniform("player",4.1)
+assert(not V.head_job and V.cop_coll==2)
+start()
+callbacks["lp.outfit.items"]("999 error")
+assert(not V.head_job.answer)
+reply(full)
+reply(full)
+accept=false
+reply(full)
+assert(applied==1 and V.cop_coll==2 and not released[2])
+accept,ready=true,false
+start()
+reply(full)
+reply(full)
+reply(full)
+V.look_want,V.look_t=true,0
+ready=true
+V.update_uniform("player",0.03)
+assert(applied==1 and V.cop_coll==2)
+V.look_want=false
+start()
+reply(full)
+reply(full)
+reply(full)
+assert(applied==2 and V.cop_coll==nextCollection and released[2])
+start()
+duty=false
+V.take_off_uniform()
+assert(not V.head_job and released[nextCollection] and V.dress.what=="own")
+V.update_uniform("player",0.03)
+assert(not V.uniform_worn and V.own_coll==nil)
+print("Locker, renderer cache, input and outfit regression checks passed")

@@ -58,6 +58,10 @@ return function(M: any)
             end
         end
         p.t = 0.0
+        -- Do not carry the button that opened a panel into its first action.
+        local I = input()
+        p.blockAccept = I.held("accept")
+        p.blockBack = I.held("back")
         p.born = M.clock_s()
         local old = V.panel
         local ok, err = pcall(V.UI.focus, p)
@@ -93,6 +97,12 @@ return function(M: any)
         if p.id == "store" then
             V.closeup(p.rows[p.sel].id)
         end
+        if not I.held("accept") then p.blockAccept = false end
+        if not I.held("back") then p.blockBack = false end
+        if I.pressed("back") and not p.blockBack then
+            if p.id == "locker" then return false end
+            return V.open_panel("locker", 0)
+        end
         if I.pressed("up") or (p.id == "store" and I.pressed("left")) then
             p.sel = if p.sel > 1 then p.sel - 1 else n
             p.said = nil
@@ -106,13 +116,8 @@ return function(M: any)
             if V.open_modify ~= nil and V.open_modify(p.rows[p.sel], p.sel, p.rank) then
                 return true -- the modify panel took this one's place
             end
-        elseif I.pressed("back") then
-            if p.id ~= "locker" then
-                V.open_panel("locker", 0)
-                return true -- the locker took this one's place
-            end
-            return false
-        elseif I.pressed("accept") then
+        elseif I.pressed("accept") and not p.blockAccept then
+            p.blockAccept = true
             local item, locked = store_item(p)
             if p.id == "shop" then
                 V.shop_pick = { row = item, dir = 1 }
@@ -154,7 +159,8 @@ return function(M: any)
         Draw.rect(x, 0, W, H, C.UI_PANEL)
         Draw.rect(x, 0, W, 4, C.UI_BLUE)
         local ix = x + 56
-        V.put(p.title, ix + V.put_star(ix, 72, 34), 76, 26, "condensed")
+        local star = if V.recording then 0 else V.put_star(ix, 72, 34)
+        V.put(p.title, ix + star, 76, 26, "condensed")
         V.put(p.sub, ix, 130, 15, "plain", C.UI_SOFT, nil, 448)
         local ry = 184
         local step = math.min(60, 600 // #p.rows) -- the text below has to fit
@@ -183,12 +189,19 @@ return function(M: any)
             if right ~= nil then
                 V.put(right, x + 504, ty, 18, "condensed", rcol, "right")
             elseif item.closes then
-                Draw.shape("chevron_right", x + 486, ty - 1, 20, 20, ink)
+                if V.recording then
+                    V.put(">", x + 504, ty, 18, "bold", ink, "right")
+                else
+                    Draw.shape("chevron_right", x + 486, ty - 1, 20, 20, ink)
+                end
             end
         end
         local y = ry + #p.rows * step + 22
         local item = p.rows[p.sel]
         local text = p.said or item.info
+        if p.id == "shop" and (V.look_want or V.fetch or V.head_job or V.dress) then
+            text = "Preparing uniform..."
+        end
         Draw.text(text, ix, y, { size = V.cap(15, "plain"), capline = true, wrap = 448, line_gap = 4,
             color = if p.said ~= nil then WHITE else C.UI_SOFT })
         Draw.rect(ix, 866, 448, 2, C.UI_LINE)
@@ -366,8 +379,19 @@ return function(M: any)
     -- for lib/leonida_patrol_modify.luau: the same guarded panel and the design's coordinates
     V.panel_open, V.store_at, V.store_box, V.store_write = open, at, box, write
 
-    local function store_recorded(p: any, is_top: boolean)
-        V.record(store_paint, p, is_top)
+    local function panel_paint(p: any, is_top: boolean)
+        if not is_top then return end
+        if p.id == "store" then
+            V.record(store_paint, p, true)
+            return
+        end
+        local busy = V.look_want or V.fetch or V.head_job or V.dress
+        local key = if p.t < 0.14 then nil else table.concat({
+            p.sel, V.pay, p.said or "", V.UI.draw.height(), V.pad and 1 or 0,
+            p.shake and M.clock_s() - p.shake < 0.8 and 1 or 0,
+            V.look_revision or 0, busy and 1 or 0,
+        }, "|")
+        V.record_list(p, key, list_paint)
     end
 
     -- which = "locker" or "store"; false when the old list menu has to do it
@@ -386,7 +410,7 @@ return function(M: any)
             end
         end
         return open({
-            id = which, rows = rows, sel = sel, rank = rank, step = list_step, paint = if which == "store" then store_recorded else list_paint,
+            id = which, rows = rows, sel = sel, rank = rank, step = list_step, paint = panel_paint,
             title = if which == "store" then "WEAPON STORE" elseif which == "shop" then "UNIFORM SHOP" else "LOCKER ROOM",
             sub = if which == "store" then "Your rank: " .. C.RANKS[rank].name elseif which == "shop" then "Police uniforms only." else "Gear up before you head out.",
         })

@@ -92,6 +92,22 @@ return function(M: any)
         end
     end
 
+    -- Keep static lists alive without measuring text and encoding every row every tick.
+    function V.record_list(p: any, key: string?, paint: any)
+        if not own then
+            paint(p, true)
+            return
+        end
+        if key and p.frameKey == key and p.frame then
+            table.insert(cmds, p.frame)
+            return
+        end
+        local start = #cmds + 1
+        V.record(paint, p, true)
+        p.frameKey = key
+        p.frame = if key then table.concat(cmds, "~", start) else nil
+    end
+
     -- once a tick, after the kit's tick
     function V.ui_flush()
         if #cmds > 0 then
