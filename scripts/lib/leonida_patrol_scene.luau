@@ -47,7 +47,7 @@ C.VAN_PARTS = { { 0xFDB508CB, 0xBF536A49 }, { 0x3F7F3587, 0x5264ED3A }, { 0xD418
     C.TOW_PARTS = { { 0x1C9DD6FE, 0x1F527E9A } }
 -- vise-validate: model-hash (vehicle catalog of vise-menu: Declasse Ambulance, '80 Interstate Yankee tow truck)
     C.EMS_MODEL = "0x3B0670BEA7102573" -- vise-validate: model-hash
-    C.TOW_MODEL = "0xA8E5B3B75595F855" -- vise-validate: model-hash
+    C.TOW_MODEL = "0x3F0D910B190DB6FC" -- vise-validate: model-hash
     C.MEDIC_PED = "0x7462BBDCEB2B8C3B" -- vise-validate: model-hash; s_m_x_aa_medicalstaff_00
     C.TOW_PED = "0x4A2710A23AF0756A" -- vise-validate: model-hash; s_m_x_aa_towtruckdriver_00 (vise-menu ped catalog)
 
@@ -422,11 +422,11 @@ C.VAN_PARTS = { { 0xFDB508CB, 0xBF536A49 }, { 0x3F7F3587, 0x5264ED3A }, { 0xD418
             end
             return
         end
-        if u.phase == "lights" and u.role == "van" and not u.dressed then
+        if u.phase == "lights" and u.role ~= "ems" and not u.dressed then
             u.dressed = true
             V.shop_touched[u.car] = true
             local ops = {}
-            for _, part in C.VAN_PARTS do
+            for _, part in if u.role == "van" then C.VAN_PARTS else C.TOW_PARTS do
                 table.insert(ops, { slot = part[1], item = part[2], replace = true })
             end
             u.dress, u.phase, u.t = { car = u.car, ops = ops, at = 1, fast = true }, "dress", 0
@@ -1255,7 +1255,7 @@ C.VAN_PARTS = { { 0xFDB508CB, 0xBF536A49 }, { 0x3F7F3587, 0x5264ED3A }, { 0xD418
         unit_text("tow", "TOW", sc.towed)
         local px, py = pos(me)
         local dm = if px ~= nil then math.sqrt(((px :: number) - sc.x) ^ 2 + ((py :: number) - sc.y) ^ 2) else 0
-        h.sub = if #parts > 0 then table.concat(parts, "  Ã‚Â·  ") else nil
+        h.sub = if #parts > 0 then table.concat(parts, "  ·  ") else nil
         h.dist = V.fmt_dist(dm)
         if V.scene_near ~= nil then
             local near: any = V.scene_near

@@ -53,20 +53,15 @@ return function(M: any)
         return nil
     end
 
-    local function search_text(r: Record): string
-        local c = r.contraband
-        return if c ~= nil then "You found " .. c.text .. " in the car." else "Nothing illegal in the car."
-    end
-
     local function guilty(r: Record): boolean
         return r.contraband ~= nil or r.carry ~= nil or r.warrant or r.stolen or r.dui or r.drugs == true
     end
 
-    -- "Search the vehicle" in both stop menus: returns the title and text of the result
-    function V.search_car(s: Stop): (string, string)
+    -- Consent applies to all four areas of the same vehicle.
+    function V.authorize_search(s: Stop): (boolean, string)
         local r = s.record
-        if r.searched then
-            return "SEARCH", search_text(r)
+        if r.search_started then
+            return true, ""
         end
         local why: string? = nil
         if not V.x_consent then
@@ -82,7 +77,7 @@ return function(M: any)
                     r.consent = rand() < chance
                     log(string.format("search: %s asked for consent, %s (%.2f)", r.name, tostring(r.consent), chance))
                     if not r.consent then
-                        return string.upper(r.name), "\"No. You are not searching my car.\" Without consent you need probable cause: "
+                        return false, "\"No. You are not searching my car.\" Without consent you need probable cause: "
                             .. "a failed test, something found on them, a warrant, a stolen car, an admission, or an arrest. "
                             .. "Search again to do it anyway."
                     end
@@ -103,10 +98,9 @@ return function(M: any)
                 end
             end
         end
-        r.searched = true
-        r.search_ok = not r.search_illegal
+        r.search_started = true
         log("search: " .. r.name .. (if r.search_illegal then " (unlawful)" else " (lawful)"))
-        return "SEARCH", (why or "") .. search_text(r)
+        return true, why or ""
     end
 
     -- ---------------------------------------------------------------------

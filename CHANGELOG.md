@@ -5,7 +5,47 @@ All notable changes to Leonida Patrol. Versions follow `MAJOR.MINOR.PATCH`.
 Things marked *(experimental)* use game functions that are not fully verified
 yet: if something misbehaves, please open an issue with your `vise.log`.
 
-## 1.1.12 â€“ 2026-12-20
+## Unreleased
+
+### Added
+- **12 interactive calls** *(experimental)*: domestic disturbance, fight outside a bar, shoplifter held by staff, loud party, trespasser who refuses to leave, car break-in, robbery in progress, welfare check, missing person, hit and run with the victim waiting, road rage with the victim waiting, abandoned vehicle. Each call has a hidden truth (who did it, whether anyone is hurt, whether the person runs, fights or is innocent), people to talk to (witnesses, victims, a second party you can detain instead), evidence to check, and its own actions (separate them, order them to leave, bring a missing person back, call an ambulance, tow the car). At the end a case note says whether you got it right, with XP and reputation for it. Talk to the people with the game's TALK prompt or the stop key; the call's own rows are under "About the call" in the stop menu.
+- **Call types page:** F4 > "Leonida Patrol: Call types" switches every kind of call on or off.
+- **More variety in the old calls:** new dispatch updates during shoplifting, suspicious person, drug activity, trespassing, disturbance, gas drive-off and suspended license calls.
+- **Search consent and probable cause:** Starting a search at the car first asks the driver. Guilty drivers often refuse. Without consent you need probable cause (a failed test, something found on the driver, a warrant, a stolen car, an admission, or an arrest). Searching anyway costs XP and reputation, and what you find does not hold in court. Switch: Settings, "Search needs consent or probable cause".
+- **Field sobriety test** (car stops and stops on foot): walk and turn, one-leg stand and the eyes, scored in clues. A failed test is probable cause and backs a DUI charge in court. Switch: Settings, "Field sobriety test".
+- **Inspect the vehicle:** a walk around the car finds broken lights, dark tint, bald tires and the like, cited as one "Equipment violation". Switch: Settings, "Inspect the vehicle".
+- **Resisting arrest:** a guilty person who did not raise their hands may pull free at the cuffs and run. Catch them and arrest them again. Pointing your gun first makes them comply. Switch: Settings, "Suspects may resist arrest". *(experimental)*
+- **Shift goals:** three small goals per shift (tickets, a lawful arrest, a warning, a pursuit, a solid case, clean stops), each worth a bonus. Switch: Settings, "Shift goals".
+- **Impound vehicles:** in a traffic stop, once the driver is out, "Impound the vehicle" calls a tow truck that takes the car away. It is lawful with a reason you have checked: no valid license, no insurance, a stolen car, the driver arrested, evidence from a lawful search, or an unsafe car from the inspection. A lawful impound pays XP once the car is towed; without a reason it costs XP like an unlawful search. When no tow truck can come, dispatch says so, nothing is paid or charged, and you can impound again. The tow truck drives round the queue the stop causes (and is moved past it when it stays stuck), waits until the stop ends, parks in front of the car with its hazard lights on, lifts the front of the car on its arm and drives off with it. Trucks, buses and other vehicles too big for a tow truck cannot be impounded. On foot and on duty, an "IMPOUND" prompt appears over the car next to you: press it to impound any car (the car of a stop, a parked or abandoned car) with the same rules. When no tow truck is sent, the hint says why. A parked car can also be impounded: stand next to it and request a tow truck (Request backup). Dispatch runs the plate first. The court summary notes an impounded car. Switch: Settings, "Impound vehicles".
+- **Arrest:** the person raises their hands while they wait for you to step up with the cuffs. *(experimental)*
+
+### Changed
+- **Dispatch** never sends the same kind of call twice in a row. Dangerous calls (gunman, robbery in progress, pursuits) are rarer for new officers and more common at higher ranks; the gunman and the robbery in progress only come from the rank of Officer on.
+- **Traffic stop menu:** the breath, drug and field sobriety tests share one "Tests" row.
+- **Patrol car shop:** with no patrol car and too little duty pay, the entry car is free.
+
+### Fixed
+- **Tow truck** came as a box truck that looked like a bus: it now gets the wrecker bed with the tow arm, and it stays hidden until that bed is on. A tow truck that stops close to the car (traffic, the stopped cars in the way) now starts its work there instead of giving up after two minutes.
+- **Stop menu ran the wrong option** ("Arrest" ran "Ask for license and ID"): the game's list menu cannot tell which row is highlighted, and the presses VISE followed got lost. The mod now reads the d-pad, arrow keys and left stick itself and keeps the game's highlight on its row, so the row you see is the row that runs. Holding a direction scrolls. Applies to every list menu of the mod.
+- **Pulled-over cars stopped in the middle of the road:** the driver now drives on at least 15 m and parks at the right edge of the road, found from the road nodes, leaving room for your car behind it. Where there is no shoulder it stops right at the edge. A car stopped at a light or in a queue pulls over too, and a car that still ends up in its lane gets one more try.
+- **Stop menu ran the wrong option** ("Arrest" ran "Ask for license and ID"): the game's list menu cannot tell which row is highlighted, and the presses VISE followed got lost. The mod now reads the d-pad, arrow keys and left stick itself and keeps the game's highlight on its row, so the row you see is the row that runs. Holding a direction scrolls. Applies to every list menu of the mod. A mouse click cannot pick a row (the mod cannot see which row the cursor is on): the list stays open on the highlighted row with a hint to use the arrow keys and Enter, instead of running the first row.
+- **Pulled-over cars stopped in the middle of the road:** the driver now drives on at least 15 m, slowly, and parks with its right wheels on the shoulder or against the kerb, out of the driving lane, leaving room for your car behind it. The road edge is found from the road nodes; where it cannot be found the car goes 5 m to the right. It makes one calm manoeuvre and stops early where it is when it would back up, makes no more progress, or gets close to another car. A car stopped at a light or in a queue pulls over too.
+- **Prisoner transport drove on the wrong side of the road** and crashed into traffic: the van used the flee driving style, which may take the oncoming lane. It now drives with the rushed style the backup units use (goes around slow cars, stays on its own side), with lights and an audible siren so traffic makes way, a little slower (22 m/s, 12 m/s within 60 m), and stops at the right edge of the road next to the prisoner instead of driving up to them. A van that stands still is still moved to a nearer road point.
+- **Prisoner pickup was rough:** the officer was pulled out of the van, the prisoner was put in the back at once and the van left. Now the van stands still first, the officer gets out through the door, walks to the prisoner, waits a moment, and walks back with the prisoner following. The prisoner gets in the back, and the officer gets in once the prisoner is seated. A step that hangs is forced only after 40 s. A prisoner in your car gets out through the door when you call transport.
+
+### Changed
+- **New voices for everyone, and almost everything is spoken now.** All voices are new, made with ElevenLabs:
+  your officer (a different voice as Jason and as Lucia), dispatch, the five other units and your partner,
+  and the people you stop. Text on screen from dispatch, the radio, your partner and the people you talk to
+  is now also spoken; the text stays as a subtitle.
+- **Conversations:** when you pick a question, your officer asks it out loud and the driver or person on foot
+  answers in their own voice. People get one of several voices by their name (male or female), and their
+  manner (nervous, annoyed, drunk, ...) is heard in their voice.
+- **Radio sound:** a radio filter with a squelch click and static for dispatch and the units; people in front
+  of you sound like they stand outside instead of in a studio. Shouted commands are louder.
+- Most lines have two takes, so the same line does not always sound the same.
+
+## 1.1.12 – 2026-12-20
 
 Small hotfix. Lua only: no new plugin.
 
@@ -13,7 +53,7 @@ Small hotfix. Lua only: no new plugin.
 - **Uncuff:** take the handcuffs off again; the stop stays open.
 - **Citations after an arrest:** you can write tickets while the person is cuffed.
 
-## 1.1.11 â€“ 2026-12-20
+## 1.1.11 – 2026-12-20
 
 New plugin `leonida_ui.asi` and updated `leonida_rs.asi`: install with the launcher and restart the game once.
 
@@ -33,7 +73,7 @@ New plugin `leonida_ui.asi` and updated `leonida_rs.asi`: install with the launc
 - Short freeze when using the Hamlet PD gate remote.
 - Text on the licence card ran past the edge.
 
-## 1.1.10 â€“ 2026-12-20
+## 1.1.10 – 2026-12-20
 
 Small hotfix. New plugin: restart the game once after updating.
 
@@ -41,7 +81,7 @@ Small hotfix. New plugin: restart the game once after updating.
 - **Missing pictures with frame generation:** the backup menu, weapon store, weapon mods and station icons showed empty boxes or no icon. The game now draws them itself. *(tested in the backup menu)*
 - **Secure the lane:** the unit gets more time to drive to the spot, and a car that did not move is told again sooner.
 
-## 1.1.9 â€“ 2026-12-20
+## 1.1.9 – 2026-12-20
 
 Small hotfix. Lua only: no new plugin. Restart the game once after updating.
 
@@ -58,7 +98,7 @@ Small hotfix. Lua only: no new plugin. Restart the game once after updating.
 ### Known issues
 - A chosen paint colour may not show on some shop cars.
 
-## 1.1.8 â€“ 2026-12-19
+## 1.1.8 – 2026-12-19
 
 Patrol car prices and ranks, and the SMG rank, are tuned. Lua values only: no new plugin.
 
@@ -66,7 +106,7 @@ Patrol car prices and ranks, and the SMG rank, are tuned. Lua values only: no ne
 - **Patrol car prices and ranks:** Stanier $275 (Cadet), Lowline $500 (Officer I), Montagne $750 (Officer II), Buffalo $1250 and Landstalker $1250 (Senior Officer), Bison $1500 (Corporal), Gauntlet $3000 (Lieutenant), Coquette $5000 (Captain). *(not tested yet)*
 - **SMG** needs the rank Senior Officer. *(not tested yet)*
 
-## 1.1.7 â€“ 2026-12-19
+## 1.1.7 – 2026-12-19
 
 Restart the game once after installing: both plugins changed.
 
@@ -91,34 +131,7 @@ Restart the game once after installing: both plugins changed.
 - An invisible leftover car could block the shop's car spot. *(not tested yet)*
 - The new patrol cars have a siren sound. *(not tested yet)*
 
-### Added
-- **12 interactive calls** *(experimental)*: domestic disturbance, fight outside a bar, shoplifter held by staff, loud party, trespasser who refuses to leave, car break-in, robbery in progress, welfare check, missing person, hit and run with the victim waiting, road rage with the victim waiting, abandoned vehicle. Each call has a hidden truth (who did it, whether anyone is hurt, whether the person runs, fights or is innocent), people to talk to (witnesses, victims, a second party you can detain instead), evidence to check, and its own actions (separate them, order them to leave, bring a missing person back, call an ambulance, tow the car). At the end a case note says whether you got it right, with XP and reputation for it. Talk to the people with the game's TALK prompt or the stop key; the call's own rows are under "About the call" in the stop menu.
-- **Call types page:** F4 > "Leonida Patrol: Call types" switches every kind of call on or off.
-- **More variety in the old calls:** new dispatch updates during shoplifting, suspicious person, drug activity, trespassing, disturbance, gas drive-off and suspended license calls.
-- **Search consent and probable cause:** "Search the vehicle" first asks the driver. Guilty drivers often refuse. Without consent you need probable cause (a failed test, something found on the driver, a warrant, a stolen car, an admission, or an arrest). Searching anyway costs XP and reputation, and what you find does not hold in court. Switch: Settings, "Search needs consent or probable cause".
-- **Field sobriety test** (car stops and stops on foot): walk and turn, one-leg stand and the eyes, scored in clues. A failed test is probable cause and backs a DUI charge in court. Switch: Settings, "Field sobriety test".
-- **Inspect the vehicle:** a walk around the car finds broken lights, dark tint, bald tires and the like, cited as one "Equipment violation". Switch: Settings, "Inspect the vehicle".
-- **Resisting arrest:** a guilty person who did not raise their hands may pull free at the cuffs and run. Catch them and arrest them again. Pointing your gun first makes them comply. Switch: Settings, "Suspects may resist arrest". *(experimental)*
-- **Shift goals:** three small goals per shift (tickets, a lawful arrest, a warning, a pursuit, a solid case, clean stops), each worth a bonus. Switch: Settings, "Shift goals".
-- **Impound vehicles:** in a traffic stop, once the driver is out, "Impound the vehicle" calls a tow truck that takes the car away. It is lawful with a reason you have checked: no valid license, no insurance, a stolen car, the driver arrested, evidence from a lawful search, or an unsafe car from the inspection. A lawful impound pays XP once the car is towed; without a reason it costs XP like an unlawful search. When no tow truck can come, dispatch says so, nothing is paid or charged, and you can impound again. The tow truck drives round the queue the stop causes (and is moved past it when it stays stuck), waits until the stop ends, parks in front of the car with its hazard lights on, lifts the front of the car on its arm and drives off with it. Trucks, buses and other vehicles too big for a tow truck cannot be impounded. On foot and on duty, an "IMPOUND" prompt appears over the car next to you: press it to impound any car (the car of a stop, a parked or abandoned car) with the same rules. When no tow truck is sent, the hint says why. A parked car can also be impounded: stand next to it and request a tow truck (Request backup). Dispatch runs the plate first. The court summary notes an impounded car. Switch: Settings, "Impound vehicles".
-- **Arrest:** the person raises their hands while they wait for you to step up with the cuffs. *(experimental)*
-
-### Changed
-- **Dispatch** never sends the same kind of call twice in a row. Dangerous calls (gunman, robbery in progress, pursuits) are rarer for new officers and more common at higher ranks; the gunman and the robbery in progress only come from the rank of Officer on.
-- **Traffic stop menu:** the breath, drug and field sobriety tests share one "Tests" row.
-- **Arrest** no longer reopens the stop menu at once: step up to the person for the cuffs, then talk again (Alt+R / D-pad Left).
-- **Patrol car shop:** with no patrol car and too little duty pay, the entry car is free.
-
-### Fixed
-- **Tow truck** came as a box truck that looked like a bus: it now gets the wrecker bed with the tow arm, and it stays hidden until that bed is on. A tow truck that stops close to the car (traffic, the stopped cars in the way) now starts its work there instead of giving up after two minutes.
-- **Stop menu ran the wrong option** ("Arrest" ran "Ask for license and ID"): the game's list menu cannot tell which row is highlighted, and the presses VISE followed got lost. The mod now reads the d-pad, arrow keys and left stick itself and keeps the game's highlight on its row, so the row you see is the row that runs. Holding a direction scrolls. Applies to every list menu of the mod.
-- **Pulled-over cars stopped in the middle of the road:** the driver now drives on at least 15 m and parks at the right edge of the road, found from the road nodes, leaving room for your car behind it. Where there is no shoulder it stops right at the edge. A car stopped at a light or in a queue pulls over too, and a car that still ends up in its lane gets one more try.
-- **Stop menu ran the wrong option** ("Arrest" ran "Ask for license and ID"): the game's list menu cannot tell which row is highlighted, and the presses VISE followed got lost. The mod now reads the d-pad, arrow keys and left stick itself and keeps the game's highlight on its row, so the row you see is the row that runs. Holding a direction scrolls. Applies to every list menu of the mod. A mouse click cannot pick a row (the mod cannot see which row the cursor is on): the list stays open on the highlighted row with a hint to use the arrow keys and Enter, instead of running the first row.
-- **Pulled-over cars stopped in the middle of the road:** the driver now drives on at least 15 m, slowly, and parks with its right wheels on the shoulder or against the kerb, out of the driving lane, leaving room for your car behind it. The road edge is found from the road nodes; where it cannot be found the car goes 5 m to the right. It makes one calm manoeuvre and stops early where it is when it would back up, makes no more progress, or gets close to another car. A car stopped at a light or in a queue pulls over too.
-- **Prisoner transport drove on the wrong side of the road** and crashed into traffic: the van used the flee driving style, which may take the oncoming lane. It now drives with the rushed style the backup units use (goes around slow cars, stays on its own side), with lights and an audible siren so traffic makes way, a little slower (22 m/s, 12 m/s within 60 m), and stops at the right edge of the road next to the prisoner instead of driving up to them. A van that stands still is still moved to a nearer road point.
-- **Prisoner pickup was rough:** the officer was pulled out of the van, the prisoner was put in the back at once and the van left. Now the van stands still first, the officer gets out through the door, walks to the prisoner, waits a moment, and walks back with the prisoner following. The prisoner gets in the back, and the officer gets in once the prisoner is seated. A step that hangs is forced only after 40 s. A prisoner in your car gets out through the door when you call transport.
-
-## 1.1.6 â€“ 2026-12-19
+## 1.1.6 – 2026-12-19
 
 ### Changed
 - **The mod now needs a second plugin, `leonida_rs.asi`.** The launcher installs it; restart the game once. Teleport, partner handling, traffic making room, car parts, backup driving, locker room and radio voice run in it.
@@ -142,7 +155,7 @@ Restart the game once after installing: both plugins changed.
 - Handcuffs sit on the wrists behind the back instead of in front of the body.
 - The command line stays visible while a document card is open.
 
-## 1.1.5 â€“ 2026-12-18
+## 1.1.5 – 2026-12-18
 
 Hotfix on top of 1.1.4.
 
@@ -154,7 +167,7 @@ Hotfix on top of 1.1.4.
 ### Changed
 - The measurement log for testers now shows which part of the mod takes time.
 
-## 1.1.4 â€“ 2026-12-18
+## 1.1.4 – 2026-12-18
 
 Hotfix on top of 1.1.3 (tag `v1.1.3`).
 
@@ -166,7 +179,7 @@ Hotfix on top of 1.1.3 (tag `v1.1.3`).
   `logs\leonida_patrol_measure.log` in your game folder, next to `plugins\`. It needs the new
   `leonida_native.asi` (0.4.23) and a restart of the game. Please send this file when we ask for it.
 
-## 1.1.3 â€“ 2026-12-18
+## 1.1.3 – 2026-12-18
 
 Compared with 1.1.2 (tag `v1.1.2`). Status tags: *(experimental)* uses game functions that are not fully verified; *(not tested yet)* was built and checked offline but not yet played through in the game.
 
@@ -228,18 +241,18 @@ Compared with 1.1.2 (tag `v1.1.2`). Status tags: *(experimental)* uses game func
 - Taser for Jason and Lucia not yet confirmed in-game (the officer's taser works).
 - Not in yet: screams and laughs as sound, donuts, fences, staggering on foot.
 
-## 1.1.2 â€“ 2026-12-14
+## 1.1.2 – 2026-12-14
 
 - Launcher: the new "Start as Series S" switch (1.1.1) sat behind the buttons and could not be seen. It now has its own
   row under START GAME.
 
-## 1.1.1 â€“ 2026-12-14
+## 1.1.1 – 2026-12-14
 
 - **Launcher: new "Start as Series S" switch on the Play page (LarpCity).** Until now the launcher always started the game
   as a Series X, which is very slow on weaker PCs. Switch it on and START GAME starts it as a Series S (same as
   `series-s.cmd`). The choice is remembered.
 
-## 1.1.0 â€“ 2026-12-14
+## 1.1.0 – 2026-12-14
 
 - The launcher is now a full window with pages: Play, Settings, Controls, Help & log.
 - Settings page: switch the HUD, calls, voices, radio chatter and more on or off without opening the game.
@@ -256,7 +269,7 @@ Compared with 1.1.2 (tag `v1.1.2`). Status tags: *(experimental)* uses game func
 - **Emergency lights on the keyboard:** **Q** switches the light bar on and off, **Shift+Q** (a short tap) steps through
   five light patterns. The siren sound is the game's own **G** key. Alt+L and Alt+K are gone. *(experimental)*
 
-## 1.0.0 â€“ 2026-12-12
+## 1.0.0 – 2026-12-12
 
 The first full release: a new interface from top to bottom, a weapon store, a patrol car
 shop, your own face in uniform, a short introduction and many fixes.
@@ -322,7 +335,7 @@ shop, your own face in uniform, a short introduction and many fixes.
   could find (the same happens in vise-menu), so the kits have a pistol, knife, shotgun and
   SMG only. A script taser is planned for a later version.
 
-## 0.9.1 â€“ 2026-12-11
+## 0.9.1 – 2026-12-11
 
 ### Changed
 - **Radar redesigned:** metal housing, seven-segment displays with unlit ghost
@@ -331,7 +344,7 @@ shop, your own face in uniform, a short introduction and many fixes.
 - Accident scenes: the cars stand further apart so trucks no longer clip into
   the other car.
 
-## 0.9.0 â€“ 2026-12-11
+## 0.9.0 – 2026-12-11
 
 ### Added
 - **Patrol radar** (top right, on duty in a car): dual radar with your speed, the
@@ -360,10 +373,10 @@ shop, your own face in uniform, a short introduction and many fixes.
 - The patrol car from the locker room is placed lower (no more floating).
 - The stop key works again at buses and trucks.
 
-## 0.8.0 â€“ 2026-12-11
+## 0.8.0 – 2026-12-11
 
 ### Added
-- **Reputation** (0â€“100, shown as REP in the HUD): clean arrests, backed
+- **Reputation** (0–100, shown as REP in the HUD): clean arrests, backed
   tickets, polite stops and won pursuits raise it; wrongful arrests, contested
   tickets, letting criminals go, lost court cases and use of force lower it.
   High reputation brings more serious calls. Low reputation keeps you on minor
@@ -371,7 +384,7 @@ shop, your own face in uniform, a short introduction and many fixes.
 - **Evidence in court:** when a prisoner is booked, every charge needs its
   proof: breath test for DUI, ID check for a warrant, plate check for a stolen
   car, search or frisk for drugs. Nothing proven means the case is dismissed
-  (âˆ’40 XP), everything proven earns a bonus.
+  (−40 XP), everything proven earns a bonus.
 - **Shift report** when you go off duty: time, arrests, tickets, warnings,
   pursuits, court cases, mistakes, XP, pay and reputation change.
 - **GPS route to calls:** a call across the map sets a waypoint, so the
@@ -420,7 +433,7 @@ shop, your own face in uniform, a short introduction and many fixes.
 - Suspects on foot are now found at the reported place, not wherever you
   happen to arrive from.
 
-## 0.7.0 â€“ 2026-12-11
+## 0.7.0 – 2026-12-11
 
 ### Added
 - **Calls on foot:** shoplifting, public intoxication, disturbance and
@@ -457,13 +470,13 @@ shop, your own face in uniform, a short introduction and many fixes.
 - The "can't aim" symbol on people on duty: the "everyone ignores you" setting
   from 0.5.0 is off again (officers are kept calm another way).
 
-## 0.6.0 â€“ 2026-12-11
+## 0.6.0 – 2026-12-11
 
 ### Added
 - **Your work survives mod updates.** A running traffic stop, your prisoners,
   your patrol partner and the call you are driving to are kept when the script
   reloads (a new version is installed while the game runs).
-- **Test calls** (F4 â†’ *Leonida Patrol: test calls*): start a call right away
+- **Test calls** (F4 → *Leonida Patrol: test calls*): start a call right away
   with a chosen suspect: runs at once, floors it at the stop, ignores you until
   the siren, cooperative, pursuit, wanted fugitive, or a call across the map.
 - **Four new calls:** reckless driver, hit and run, suspended license, expired
@@ -480,19 +493,19 @@ shop, your own face in uniform, a short introduction and many fixes.
 - A call without its own radio clip no longer switches the dispatch voice off
   for the rest of the session.
 
-## 0.5.0 â€“ 2026-12-11
+## 0.5.0 – 2026-12-11
 
 ### Added
 - **Calls across the map:** dispatch sends you to a real place (shop, gas
-  station, bar, bank) 300 m â€“ 1.5 km away. A yellow marker shows the way on the
+  station, bar, bank) 300 m – 1.5 km away. A yellow marker shows the way on the
   map and on screen; the suspect is found when you get there.
 - **Suspects behave differently:** some run as soon as they see your lights,
   some pull over and then floor it when you walk up, some ignore you until the
   siren is on, most comply.
 - **Dispatch updates during a chase:** heading, area and speed every 15 s.
 - **Use of force:** shooting a suspect or prisoner without cause brings
-  Internal Affairs, âˆ’500 XP and a 5-minute suspension from duty. A fleeing
-  suspect with a warrant is only reviewed (âˆ’100 XP).
+  Internal Affairs, −500 XP and a 5-minute suspension from duty. A fleeing
+  suspect with a warrant is only reviewed (−100 XP).
 - Officers near you no longer react to your drawn gun while you are on duty
   *(experimental)*.
 
@@ -502,7 +515,7 @@ shop, your own face in uniform, a short introduction and many fixes.
 - Talking to drivers of tall trucks: the car's distance counts too, and a stuck
   talk menu is reset by the stop key.
 
-## 0.4.0 â€“ 2026-12-11
+## 0.4.0 – 2026-12-11
 
 ### Added
 - **Patrol partner** *(experimental)*: walk up to an officer, talk (TALK
@@ -522,7 +535,7 @@ shop, your own face in uniform, a short introduction and many fixes.
 - The stop key (D-pad Left / Alt+E) opens the talk menu within 6 m of a stopped
   driver, also for tall trucks.
 
-## 0.3.0 â€“ 2026-12-11
+## 0.3.0 – 2026-12-11
 
 ### Added
 - **Dispatch voice:** calls are read out over the radio with the area, and

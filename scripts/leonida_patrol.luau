@@ -564,6 +564,9 @@ local function hint(title: string, body: string, seconds: number?, prompt: any?)
         table.remove(toasts)
     end
     log(title .. ": " .. body)
+    if V.speak_hint ~= nil then
+        V.speak_hint(title, body)
+    end
     return t
 end
 V.hint = hint -- for code above this point (the list menu's mouse hint)
@@ -722,8 +725,8 @@ local function add_xp(amount: number, why: string)
     local sign = if amount >= 0 then "+" else ""
     -- duty pay goes with the XP (lib/leonida_patrol_locker.luau)
     local cash = if V.earn ~= nil then V.earn(amount) else 0
-    local money = if cash > 0 then string.format("  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  +$%d", cash)
-        elseif cash < 0 then string.format("  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  -$%d", -cash) else ""
+    local money = if cash > 0 then string.format("  ·  +$%d", cash)
+        elseif cash < 0 then string.format("  ·  -$%d", -cash) else ""
     hint("PATROL", string.format("%s%d XP%s: %s", sign, amount, money, why), 6)
     if V.note ~= nil then
         V.note("xp", amount, cash)
@@ -1037,7 +1040,7 @@ function V.pull_blocked(s: any, p: any, px: number, py: number, v: number, dt: n
     if v > 1.5 then
         local ok, fx, fy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", s.vehicle)
         if ok and type(fx) == "number" and type(fy) == "number" and V.tick_me ~= nil then
-            for _, other in nearby_vehicles(V.tick_me) do
+            for _, other in V.nearby_vehicles(V.tick_me) do
                 if other ~= s.vehicle then
                     local ox, oy = pos(other)
                     if ox ~= nil then
@@ -1615,11 +1618,6 @@ local function open_talk_menu()
             V.impound(s)
         end, not s.impounded })
     end
-    if V.x_inspect then
-        table.insert(actions, 6, { "Inspect the vehicle", function()
-            V.inspect_car(r)
-        end })
-    end
     if s.cuffed then
         table.insert(actions, { "Call prisoner transport", function()
             V.arrest_to_transport(s)
@@ -1662,6 +1660,9 @@ function V.tests_menu(s: Stop)
         { "Breathalyzer test", function() V.breath_test(r) end },
         { "Drug test", function() V.drug_test(r) end },
     }
+    if not s.foot and V.x_inspect then
+        table.insert(actions, { "Inspect the vehicle", function() V.inspect_car(r) end })
+    end
     if V.x_fst then
         table.insert(actions, { "Field sobriety test", function() V.field_sobriety(r) end,
             s.foot or s.driver_out })
@@ -1784,7 +1785,7 @@ function V.draw_card(s: Stop)
     Draw.rect(x, y, w, 4, Look.colors.pink)
     local cy = y + pad
     Parts.heading(r.name, x + pad, cy, P.text_cap * 1.3)
-    Draw.text(string.format("%d  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  %s  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  TAG %s", r.age, string.upper(r.address), r.plate), x + pad, cy + 40,
+    Draw.text(string.format("%d  ·  %s  ·  TAG %s", r.age, string.upper(r.address), r.plate), x + pad, cy + 40,
         { size = body_size, color = Look.colors.footer, capline = true })
     cy += 74
     local row_size = Draw.cap_size(P.text_cap, "plain")
@@ -1946,7 +1947,7 @@ function V.open_stop_page(s: Stop): boolean
         tickets = V.with_card(UI.menu("Citation", trows), s)
         local area = V.voice_place_name()
         local page = UI.menu("Traffic stop", {}, {
-            footer = string.upper(area) .. "  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  TAG " .. r.plate,
+            footer = string.upper(area) .. "  ·  TAG " .. r.plate,
             on_close = function()
                 -- B on the main page: the whole page closes
                 if V.stop_page ~= nil and not UI.is_open(V.stop_page) then
@@ -3180,7 +3181,7 @@ function V.edge_draw(x: number, y: number, z: number, d: number, name: string): 
     end
     local fx, fy = V.edge_point(yaw, x - cx, y - cy)
     return { x = fx * screen_w, y = fy * screen_h, fx = fx, fy = fy, d = d, edge = true,
-        label = name .. "  " .. V.fmt_dist(d), klabel = name .. "  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " .. V.fmt_dist(d) }
+        label = name .. "  " .. V.fmt_dist(d), klabel = name .. "  ·  " .. V.fmt_dist(d) }
 end
 
 local function update_targets(me: string, dt: number)
@@ -3217,7 +3218,7 @@ local function update_targets(me: string, dt: number)
             if sx >= 0 and sx <= 1 and sy >= 0 and sy <= 1 then
                 local d = V.place_dist(me, pl)
                 V.suspect_draw = { x = sx * screen_w, y = sy * screen_h, fx = sx, fy = sy, call = true, d = d,
-                    label = "CALL  " .. V.fmt_dist(d), klabel = "CALL  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " .. V.fmt_dist(d) }
+                    label = "CALL  " .. V.fmt_dist(d), klabel = "CALL  ·  " .. V.fmt_dist(d) }
                 return
             end
         end
@@ -3243,7 +3244,7 @@ local function update_targets(me: string, dt: number)
         if sx >= 0 and sx <= 1 and sy >= 0 and sy <= 1 then
             V.suspect_draw = { x = sx * screen_w, y = sy * screen_h, fx = sx, fy = sy, d = d,
                 label = "SUSPECT  " .. V.fmt_dist(d),
-                klabel = "SUSPECT  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " .. V.fmt_dist(d) }
+                klabel = "SUSPECT  ·  " .. V.fmt_dist(d) }
             return
         end
     end
@@ -3285,7 +3286,7 @@ local function update_station_icons(me: string, dt: number)
                         label = label,
                         fx = sx,
                         fy = sy,
-                        klabel = (if s.kind == "sheriff" then "SHERIFF  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " else "POLICE  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  ") .. string.upper(label),
+                        klabel = (if s.kind == "sheriff" then "SHERIFF  ·  " else "POLICE  ·  ") .. string.upper(label),
                     })
                 end
             end
@@ -3661,6 +3662,11 @@ local function hiding_spot(r: any): string
 end
 
 function V.search_vehicle(s: Stop, me: string, area: string, door: number)
+    local allowed, reason = V.authorize_search(s)
+    if not allowed then
+        hint(string.upper(s.record.name), reason, 8)
+        return
+    end
     local x, y = pos(me)
     local cx, cy = pos(s.vehicle)
     if x ~= nil and cx ~= nil then
@@ -3670,7 +3676,7 @@ function V.search_vehicle(s: Stop, me: string, area: string, door: number)
     V.ai("search", "TASK::TASK_START_SCENARIO_IN_PLACE_HASH", "h,u32,i32,b,u32,f32,b->", me, C.SEARCH_SCENARIO,
         C.SEARCH_S * 1000, true, 0, 0.0, false)
     V.searching = { s = s, left = C.SEARCH_S, area = area }
-    hint("SEARCH", "Searching the " .. C.SEARCH_AREAS[area].name .. " ...", C.SEARCH_S)
+    hint("SEARCH", reason .. "Searching the " .. C.SEARCH_AREAS[area].name .. " ...", C.SEARCH_S)
 end
 
 -- result after the animation; walking off (tasks broken) ends it without one
@@ -3692,7 +3698,7 @@ function V.search_tick(s: Stop, me: string, dt: number, d: number)
         r.areas[job.area] = true
         local name = C.SEARCH_AREAS[job.area].name
         if c ~= nil and hiding_spot(r) == job.area then
-            r.searched = true
+            r.searched, r.search_ok = true, not r.search_illegal
             hint("SEARCH", "You found " .. c.text .. " (" .. name .. ").", 8)
             return
         end
@@ -3703,7 +3709,7 @@ function V.search_tick(s: Stop, me: string, dt: number, d: number)
             end
         end
         if #left == 0 then
-            r.searched = true
+            r.searched, r.search_ok = true, not r.search_illegal
             hint("SEARCH", "Nothing illegal in the car.", 6)
         else
             hint("SEARCH", "Nothing at the " .. name .. ". Not searched yet: " .. table.concat(left, ", ") .. ".", 8)
@@ -4078,8 +4084,8 @@ require("leonida_patrol_settings")({ C = C, V = V, log = log })
 -- Interactive calls (witnesses, evidence, hidden truths) and call variety: lib/leonida_patrol_incidents.luau
 require("leonida_patrol_incidents")({ C = C, V = V, GameUI = GameUI, log = log, hint = hint, call = call, pos = pos, valid = valid,
     is_dead = is_dead, vehicle_of = vehicle_of, driver_of = driver_of, dist_between = dist_between, handle_buf = handle_buf,
-    follow_blip = follow_blip, remove_blip = remove_blip, remove_prompt = remove_prompt, rand = rand, pick = pick,
-    add_xp = add_xp, make_record = make_record, is_cop_quiet = is_cop_quiet, nearby_vehicles = nearby_vehicles, speed = speed,
+    follow_blip = follow_blip, remove_blip = V.remove_blip, remove_prompt = V.remove_prompt, rand = rand, pick = pick,
+    add_xp = add_xp, make_record = V.make_record, is_cop_quiet = is_cop_quiet, nearby_vehicles = V.nearby_vehicles, speed = speed,
     clear_stop = clear_stop, finish_with_release = finish_with_release, player_ped = player_ped,
     stop = function() return stop end, prisoners = function() return prisoners end, get_xp = function() return xp end,
     reschedule = function() next_callout = rand_int(C.CALLOUT_MIN_S, C.CALLOUT_MAX_S) end })
@@ -4182,7 +4188,7 @@ local function update_hud(me: string)
     h.area = string.upper(V.voice_place_name())
     local pt = V.partner
     if pt ~= nil then
-        h.partner = string.upper(pt.name) .. (if pt.waiting then "  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  WAITING" else "")
+        h.partner = string.upper(pt.name) .. (if pt.waiting then "  ·  WAITING" else "")
     end
     hud_lines = lines
 end
