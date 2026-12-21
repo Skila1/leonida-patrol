@@ -92,6 +92,9 @@ Restart the game once after installing: both plugins changed.
 - The new patrol cars have a siren sound. *(not tested yet)*
 
 ### Added
+- **12 interactive calls** *(experimental)*: domestic disturbance, fight outside a bar, shoplifter held by staff, loud party, trespasser who refuses to leave, car break-in, robbery in progress, welfare check, missing person, hit and run with the victim waiting, road rage with the victim waiting, abandoned vehicle. Each call has a hidden truth (who did it, whether anyone is hurt, whether the person runs, fights or is innocent), people to talk to (witnesses, victims, a second party you can detain instead), evidence to check, and its own actions (separate them, order them to leave, bring a missing person back, call an ambulance, tow the car). At the end a case note says whether you got it right, with XP and reputation for it. Talk to the people with the game's TALK prompt or the stop key; the call's own rows are under "About the call" in the stop menu.
+- **Call types page:** F4 > "Leonida Patrol: Call types" switches every kind of call on or off.
+- **More variety in the old calls:** new dispatch updates during shoplifting, suspicious person, drug activity, trespassing, disturbance, gas drive-off and suspended license calls.
 - **Search consent and probable cause:** "Search the vehicle" first asks the driver. Guilty drivers often refuse. Without consent you need probable cause (a failed test, something found on the driver, a warrant, a stolen car, an admission, or an arrest). Searching anyway costs XP and reputation, and what you find does not hold in court. Switch: Settings, "Search needs consent or probable cause".
 - **Field sobriety test** (car stops and stops on foot): walk and turn, one-leg stand and the eyes, scored in clues. A failed test is probable cause and backs a DUI charge in court. Switch: Settings, "Field sobriety test".
 - **Inspect the vehicle:** a walk around the car finds broken lights, dark tint, bald tires and the like, cited as one "Equipment violation". Switch: Settings, "Inspect the vehicle".
@@ -101,6 +104,7 @@ Restart the game once after installing: both plugins changed.
 - **Arrest:** the person raises their hands while they wait for you to step up with the cuffs. *(experimental)*
 
 ### Changed
+- **Dispatch** never sends the same kind of call twice in a row. Dangerous calls (gunman, robbery in progress, pursuits) are rarer for new officers and more common at higher ranks; the gunman and the robbery in progress only come from the rank of Officer on.
 - **Traffic stop menu:** the breath, drug and field sobriety tests share one "Tests" row.
 - **Arrest** no longer reopens the stop menu at once: step up to the person for the cuffs, then talk again (Alt+R / D-pad Left).
 - **Patrol car shop:** with no patrol car and too little duty pay, the entry car is free.

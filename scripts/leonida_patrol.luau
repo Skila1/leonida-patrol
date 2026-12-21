@@ -722,8 +722,8 @@ local function add_xp(amount: number, why: string)
     local sign = if amount >= 0 then "+" else ""
     -- duty pay goes with the XP (lib/leonida_patrol_locker.luau)
     local cash = if V.earn ~= nil then V.earn(amount) else 0
-    local money = if cash > 0 then string.format("  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  +$%d", cash)
-        elseif cash < 0 then string.format("  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  -$%d", -cash) else ""
+    local money = if cash > 0 then string.format("  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  +$%d", cash)
+        elseif cash < 0 then string.format("  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  -$%d", -cash) else ""
     hint("PATROL", string.format("%s%d XP%s: %s", sign, amount, money, why), 6)
     if V.note ~= nil then
         V.note("xp", amount, cash)
@@ -1219,6 +1219,9 @@ local function clear_stop(release: boolean)
     local s = stop
     if s == nil then
         return
+    end
+    if V.incident_stop_end ~= nil then
+        V.incident_stop_end(s, release) -- lib/leonida_patrol_incidents.luau judges the call
     end
     V.remove_blip(s.blip)
     V.remove_prompt(s.prompt)
@@ -1781,7 +1784,7 @@ function V.draw_card(s: Stop)
     Draw.rect(x, y, w, 4, Look.colors.pink)
     local cy = y + pad
     Parts.heading(r.name, x + pad, cy, P.text_cap * 1.3)
-    Draw.text(string.format("%d  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  %s  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  TAG %s", r.age, string.upper(r.address), r.plate), x + pad, cy + 40,
+    Draw.text(string.format("%d  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  %s  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  TAG %s", r.age, string.upper(r.address), r.plate), x + pad, cy + 40,
         { size = body_size, color = Look.colors.footer, capline = true })
     cy += 74
     local row_size = Draw.cap_size(P.text_cap, "plain")
@@ -1943,7 +1946,7 @@ function V.open_stop_page(s: Stop): boolean
         tickets = V.with_card(UI.menu("Citation", trows), s)
         local area = V.voice_place_name()
         local page = UI.menu("Traffic stop", {}, {
-            footer = string.upper(area) .. "  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  TAG " .. r.plate,
+            footer = string.upper(area) .. "  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  TAG " .. r.plate,
             on_close = function()
                 -- B on the main page: the whole page closes
                 if V.stop_page ~= nil and not UI.is_open(V.stop_page) then
@@ -3177,7 +3180,7 @@ function V.edge_draw(x: number, y: number, z: number, d: number, name: string): 
     end
     local fx, fy = V.edge_point(yaw, x - cx, y - cy)
     return { x = fx * screen_w, y = fy * screen_h, fx = fx, fy = fy, d = d, edge = true,
-        label = name .. "  " .. V.fmt_dist(d), klabel = name .. "  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " .. V.fmt_dist(d) }
+        label = name .. "  " .. V.fmt_dist(d), klabel = name .. "  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " .. V.fmt_dist(d) }
 end
 
 local function update_targets(me: string, dt: number)
@@ -3214,7 +3217,7 @@ local function update_targets(me: string, dt: number)
             if sx >= 0 and sx <= 1 and sy >= 0 and sy <= 1 then
                 local d = V.place_dist(me, pl)
                 V.suspect_draw = { x = sx * screen_w, y = sy * screen_h, fx = sx, fy = sy, call = true, d = d,
-                    label = "CALL  " .. V.fmt_dist(d), klabel = "CALL  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " .. V.fmt_dist(d) }
+                    label = "CALL  " .. V.fmt_dist(d), klabel = "CALL  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " .. V.fmt_dist(d) }
                 return
             end
         end
@@ -3240,7 +3243,7 @@ local function update_targets(me: string, dt: number)
         if sx >= 0 and sx <= 1 and sy >= 0 and sy <= 1 then
             V.suspect_draw = { x = sx * screen_w, y = sy * screen_h, fx = sx, fy = sy, d = d,
                 label = "SUSPECT  " .. V.fmt_dist(d),
-                klabel = "SUSPECT  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " .. V.fmt_dist(d) }
+                klabel = "SUSPECT  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " .. V.fmt_dist(d) }
             return
         end
     end
@@ -3282,7 +3285,7 @@ local function update_station_icons(me: string, dt: number)
                         label = label,
                         fx = sx,
                         fy = sy,
-                        klabel = (if s.kind == "sheriff" then "SHERIFF  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " else "POLICE  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  ") .. string.upper(label),
+                        klabel = (if s.kind == "sheriff" then "SHERIFF  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  " else "POLICE  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  ") .. string.upper(label),
                     })
                 end
             end
@@ -3958,7 +3961,7 @@ local function update_dispatch(dt: number)
         end
         return
     end
-    if stop ~= nil or (V.search ~= nil or V.sp ~= nil) or V.respond ~= nil or V.scene ~= nil or not callouts_enabled then
+    if stop ~= nil or (V.search ~= nil or V.sp ~= nil) or V.respond ~= nil or V.scene ~= nil or V.inc ~= nil or not callouts_enabled then
         return
     end
     next_callout -= dt
@@ -4072,6 +4075,15 @@ require("leonida_patrol_radar")({ C = C, V = V, log = log, hint = hint, call = c
 -- released or own values over all of the above
 require("leonida_patrol_settings")({ C = C, V = V, log = log })
 
+-- Interactive calls (witnesses, evidence, hidden truths) and call variety: lib/leonida_patrol_incidents.luau
+require("leonida_patrol_incidents")({ C = C, V = V, GameUI = GameUI, log = log, hint = hint, call = call, pos = pos, valid = valid,
+    is_dead = is_dead, vehicle_of = vehicle_of, driver_of = driver_of, dist_between = dist_between, handle_buf = handle_buf,
+    follow_blip = follow_blip, remove_blip = remove_blip, remove_prompt = remove_prompt, rand = rand, pick = pick,
+    add_xp = add_xp, make_record = make_record, is_cop_quiet = is_cop_quiet, nearby_vehicles = nearby_vehicles, speed = speed,
+    clear_stop = clear_stop, finish_with_release = finish_with_release, player_ped = player_ped,
+    stop = function() return stop end, prisoners = function() return prisoners end, get_xp = function() return xp end,
+    reschedule = function() next_callout = rand_int(C.CALLOUT_MIN_S, C.CALLOUT_MAX_S) end })
+
 local function update_hud(me: string)
     -- the dispatch message goes as soon as the call is taken or gone
     local ot = V.offer_toast
@@ -4159,6 +4171,7 @@ local function update_hud(me: string)
                 h.prompt = { key = "stop", label = "Pull over" }
             end
         end
+        V.incident_hud(h, me)
         if #prisoners > 0 then
             table.insert(lines, string.format("Prisoners in custody: %d", #prisoners))
         end
@@ -4169,7 +4182,7 @@ local function update_hud(me: string)
     h.area = string.upper(V.voice_place_name())
     local pt = V.partner
     if pt ~= nil then
-        h.partner = string.upper(pt.name) .. (if pt.waiting then "  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  WAITING" else "")
+        h.partner = string.upper(pt.name) .. (if pt.waiting then "  ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  WAITING" else "")
     end
     hud_lines = lines
 end
@@ -4177,7 +4190,7 @@ end
 function V.run_test(me: string)
     local t = V.test
     V.test = nil
-    if stop ~= nil or (V.search ~= nil or V.sp ~= nil) or V.respond ~= nil or V.scene ~= nil then
+    if stop ~= nil or (V.search ~= nil or V.sp ~= nil) or V.respond ~= nil or V.scene ~= nil or V.inc ~= nil then
         hint("TEST", "Finish the current call first (" .. ctl("finish") .. ").", 4)
         return
     end
@@ -4929,7 +4942,9 @@ V.tick_body = function(dt: number)
         if want_stop then
             want_stop = false
             local s = stop
-            if s ~= nil and s.stage == "stopped" then
+            if V.incident_key(me) then
+                -- next to a witness, victim or second party of the call (or the abandoned car): their menu opened
+            elseif s ~= nil and s.stage == "stopped" then
                 -- the game's TALK prompt hangs over the driver and is out of reach in tall
                 -- cars (trucks, 2026-12-11), so the stop key opens the talk menu as well
                 -- a menu the game closed by itself leaves talk_open behind: heal it
@@ -4970,6 +4985,9 @@ V.tick_body = function(dt: number)
             elseif V.scene ~= nil then
                 V.clear_scene(false, "You left the call.")
                 next_callout = rand_int(C.CALLOUT_MIN_S, C.CALLOUT_MAX_S)
+            elseif V.inc ~= nil then
+                V.end_incident("You left the call.")
+                next_callout = rand_int(C.CALLOUT_MIN_S, C.CALLOUT_MAX_S)
             end
         end
         if want_transport then
@@ -5001,6 +5019,7 @@ V.tick_body = function(dt: number)
         V.update_impound(me, step) -- IMPOUND prompt next to a car (lib/leonida_patrol_impound.luau)
         V.update_backup(me, step)
         V.update_scene(me, step)
+        V.update_incident(me, step)
         V.update_yield(me, step)
         V.update_command(me, step)
         V.update_native(me, step)

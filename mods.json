@@ -31,6 +31,8 @@
     "scripts/lib/leonida_patrol_officer.luau",
     "scripts/lib/leonida_patrol_stations.luau",
     "scripts/lib/leonida_patrol_traffic.luau",
+    "scripts/lib/leonida_patrol_incidents.luau",
+    "scripts/lib/leonida_patrol_incident_data.luau",
     "scripts/lib/leonida_patrol_foot.luau",
     "scripts/lib/leonida_patrol_types.luau",
     "scripts/lib/leonida_patrol_settings.luau",
