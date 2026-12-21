@@ -143,3 +143,41 @@ assert(not V.head_job and released[nextCollection] and V.dress.what=="own")
 V.update_uniform("player",0.03)
 assert(not V.uniform_worn and V.own_coll==nil)
 print("Locker, renderer cache, input and outfit regression checks passed")
+
+-- Buying protection must leave clothing and pending uniform jobs untouched.
+local now, current, jobs = 5, 150, {}
+vise.time.clock = function() return now end
+vise.events.emit = function(event, payload)
+    if event == "lp.rs.locker.kit" then table.insert(jobs, payload) end
+end
+M.call = function(name)
+    if name == "PED::_GET_PED_TOTAL_ARMOUR" then return true, current end
+    if name == "0x9B2B5774602469A3" then return true, 150 end
+    assert(name == "ENTITY::GET_ENTITY_HEALTH" or name == "ENTITY::GET_ENTITY_MAX_HEALTH", name)
+    return true, 180
+end
+V.hex = function() return "ped" end
+V.own_coll, V.cop_coll, V.uniform_worn, duty = 1, 2, true, true
+V.outfit_copy = function() error("unexpected wardrobe copy") end
+require("leonida_patrol_locker")(M)
+callbacks["lp.rs.pong"]("locker")
+local initial = V.pay
+V.locker_buy("player", 1)
+assert(V.pay == initial and #jobs == 0)
+current = 30
+V.locker_buy("player", 1)
+V.locker_buy("player", 1)
+assert(V.pay == initial - 150 and #jobs == 1 and jobs[1] == "1 ped 1 0 -")
+assert(V.item_queue == nil)
+now += 2
+V.locker_buy("player", 4)
+assert(V.pay == initial - 375 and #jobs == 2 and jobs[2] == "2 ped 1 1 -")
+assert(#V.item_queue == 2 and table.find(C.BOOSTS, V.item_queue[1]) and table.find(C.BOOSTS, V.item_queue[2]))
+V.update_uniform("player", 0.1)
+assert(V.cop_coll == 2 and V.own_coll == 1 and V.uniform_worn and not V.dress)
+local restore = C.SHOP[#C.SHOP]
+assert(restore.id == "restore")
+local department, balance = V.uniform_pick, V.pay
+V.change_piece("player", restore, 1)
+assert(V.look_want and V.uniform_pick == department and V.pay == balance and #jobs == 2)
+print("Armour, full restock and free reapply checks passed")

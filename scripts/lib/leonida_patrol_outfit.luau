@@ -20,16 +20,14 @@ return function(M: any)
         end
     end
 
-    function V.commit_uniform(coll: number, vest: boolean?)
+    function V.commit_uniform(coll: number)
         V.outfit_release(V.cop_coll)
         V.cop_coll = coll
-        if not vest then
-            V.outfit_release(V.custom_coll)
-            V.custom_coll = nil
-            lastPick, lastPieces = V.uniform_pick, table.clone(V.pieces)
-            vise.storage.set("uniform_pick", lastPick)
-            vise.storage.set("uniform_pieces", lastPieces)
-        end
+        V.outfit_release(V.custom_coll)
+        V.custom_coll = nil
+        lastPick, lastPieces = V.uniform_pick, table.clone(V.pieces)
+        vise.storage.set("uniform_pick", lastPick)
+        vise.storage.set("uniform_pieces", lastPieces)
     end
 
     function V.cancel_uniform_job()
@@ -120,7 +118,6 @@ return function(M: any)
             local ok, added = call("0x702229C7017811F7", "i32,u64->b", j.dst, "0x" .. item.variant .. item.id)
             if not ok or not added then return false end
         end
-        if V.vest_item ~= nil then V.add_vest(j.dst) end
         return true
     end
 
@@ -140,7 +137,7 @@ return function(M: any)
         if items == nil then V.fail_uniform("Could not read the outfit.") return end
         if j.verify then
             if not complete(items) then V.fail_uniform("Incomplete uniform. Try another department.") return end
-            if not V.outfit_put_on(j.dst, "uniform", true) then V.fail_uniform("The game refused the outfit.") return end
+            if not V.outfit_put_on(j.dst, "uniform") then V.fail_uniform("The game refused the outfit.") return end
             V.dress.candidate, V.dress.me = true, me
             V.head_job = nil
             return

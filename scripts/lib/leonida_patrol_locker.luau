@@ -94,22 +94,15 @@ return function(M: any)
         rs_send("kit", "0 " .. V.hex(me) .. " 1 0 -")
     end
     V.give_armour = armour
-    -- The game's own Body Armor (Black) for Jason / Lucia (Kerosene wardrobe catalog). The VISE wardrobe add was
-    -- refused, so the plugin gives it like any item (stays in the save, user agreed 2026-12-17).
-    C.VEST_ITEM = { m = 0x63EEBFA8, f = 0xAA9DECEF }
+    -- The Rust kit grants protection. Never grant a wardrobe item or reload
+    -- the player's outfit here: the game can drop unrelated clothing slots.
+    local armourPendingUntil = 0
     local function queue_item(item: number)
         if V.item_queue == nil then
             V.item_queue, V.item_wait = {}, 0
         end
         table.insert(V.item_queue, item)
     end
-    local function give_vest(me: string)
-        local ok_sex, male = call("PED::IS_PED_MALE", "h->b", me)
-        local item = if ok_sex and male == false then C.VEST_ITEM.f else C.VEST_ITEM.m
-        queue_item(item)
-        V.vest_item, V.vest_want = item, true -- worn at once (lib/leonida_patrol_uniform.luau)
-    end
-
     -- "health 150/200, armour 0", so a purchase shows what it did
     local function status(me: string): string
         local _, hp = call("ENTITY::GET_ENTITY_HEALTH", "h->i32", me)
@@ -472,7 +465,7 @@ return function(M: any)
     -- ---------------------------------------------------------------------
     C.LOCKER_CAR_PRICE = 300
     C.LOCKER = {
-        { id = "armour", text = "Body armour", price = 150, info = "Gives you body armour." },
+        { id = "armour", text = "Body armour", price = 150, info = "Refills protection without changing your clothes. Choose a visible vest in the uniform shop." },
         { id = "heal", text = "First aid kit", price = 75, info = "Full health, adrenaline and painkillers." },
         { id = "ammo", text = "Ammo for your weapon", price = 50, info = "Reloads the weapon in your hand." },
         { id = "full", text = "Full restock", price = 225, info = "Body armour, first aid and ammo in one go." },
@@ -565,7 +558,7 @@ return function(M: any)
         if V.loadout_wait == nil then
             return
         end
-        if V.post_morph_timer >= 0 or V.return_ped ~= nil or V.item_queue ~= nil or V.vest_want
+        if V.post_morph_timer >= 0 or V.return_ped ~= nil or V.item_queue ~= nil
             or V.dress ~= nil or V.head_job ~= nil or V.fetch ~= nil then
             V.loadout_wait = math.max(V.loadout_wait, C.LOADOUT_SETTLE_S)
             return
@@ -805,15 +798,29 @@ return function(M: any)
             end
             return
         end
+        local with_armour = item.id == "armour" or item.id == "full"
+        if with_armour and vise.time.clock() < armourPendingUntil then
+            hint("LOCKER ROOM", "Armour refill in progress.", 3)
+            return
+        end
+        if item.id == "armour" then
+            local ok, current = call("PED::_GET_PED_TOTAL_ARMOUR", "h->f32", me)
+            -- Same vital maximum used by plugin-rs/src/locker.rs (armour = 1).
+            local read, max = call("0x9B2B5774602469A3", "h,i32->f32", me, 1)
+            if ok and read and type(current) == "number" and type(max) == "number" and max > 0 and current >= max then
+                hint("LOCKER ROOM", "Body armour is already full. No charge.", 4)
+                return
+            end
+        end
         if not charge(item.price, item.text) then
             return
         end
         local before = status(me)
-        local with_armour = item.id == "armour" or item.id == "full"
         local with_heal = item.id == "heal" or item.id == "full"
         local with_ammo = item.id == "ammo" or item.id == "full"
         if with_armour then
-            give_vest(me)
+            armourPendingUntil = vise.time.clock() + 1.5
+            log("locker: refilling protection, outfit unchanged")
         end
         if with_heal then
             for _, item in C.BOOSTS do

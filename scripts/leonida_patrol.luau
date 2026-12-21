@@ -2481,7 +2481,7 @@ require("leonida_patrol_officer")({ C = C, V = V, call = call, dist_between = di
 -- Duty
 -- ---------------------------------------------------------------------------
 
--- The duty kit: full health, body armour (lib/leonida_patrol_locker.luau, boosts counted), a full magazine.
+-- The duty kit refills health, protection and ammo without changing the outfit.
 -- Luau cannot hand out weapons (vise-menu does); the uniform is below (0.4.0).
 local function issue_duty_kit(me: string)
     local ok_max, max_hp = call("ENTITY::GET_ENTITY_MAX_HEALTH", "h->i32", me)

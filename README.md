@@ -42,6 +42,8 @@ ticket, arrest or let them go. Get it wrong and it costs you.
 
 **Install this fork.** Close the game, download and extract [the main branch](https://github.com/Skila1/leonida-patrol/archive/refs/heads/main.zip), then merge both the `plugins` and `scripts` folders into your VISE runner directory. Keep your existing VISE libraries and saved data. On Windows with VISE installed, you can also run `.\installer\install.ps1 -Target "D:\Game"` from PowerShell, substituting the path to your runner. Restart the game after changing plugins.
 
+**Body armour.** Locker purchases refill protection without changing your appearance. Use **Uniform shop → Vest** for a visible vest. **Reapply uniform** rebuilds your current selection for free if an older version left clothes missing.
+
 **Launcher builds.** Use a launcher built from this fork for the changes below. The original author's launcher downloads the original mod.
 On install it downloads the mod files of its version from this repository into that folder (internet needed the first
 time; every file is checked, and files that are already there are not downloaded again). It does everything:

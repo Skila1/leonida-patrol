@@ -14,6 +14,7 @@ yet: if something misbehaves, please open an issue with your `vise.log`.
 - Impound prompts stay out of the way while talking to a citizen.
 
 ### Locker room and stability
+- Body armour and full restock refill protection without replacing your clothing. Use the uniform shop to change the visible vest. Buying armour at full protection costs nothing.
 - The locker and uniform menus reuse unchanged frames and ignore held confirmation buttons when opening a new panel.
 - Uniform changes wait for a complete outfit before replacing the current one. Install the new leonida_outfit.asi plugin alongside the three existing plugins.
 - Traffic orders now check for changed drivers and deleted vehicles. Old light and siren commands are cancelled when switching cars.

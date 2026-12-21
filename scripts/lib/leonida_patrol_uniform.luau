@@ -26,7 +26,7 @@ return function(M: any)
     V.cop_coll = vise.storage.get("uniform_head_coll") -- number?: an officer's outfit with the player's own head
     V.uniform_worn = vise.storage.get("uniform_worn") == true
     -- the player's own saved uniform look (F4 "Save my current look as uniform"):
-    -- a copy of what he wears with the vest on, so his own head stays
+    -- a copy of the current outfit, including the player’s face
     V.custom_coll = vise.storage.get("uniform_custom_coll") -- number?
     V.save_look_want = false
     V.forget_look_want = false
@@ -36,7 +36,7 @@ return function(M: any)
     function V.forget_uniform()
         V.own_coll, V.cop_coll, V.uniform_worn, V.custom_coll = nil, nil, false, nil
         V.officers, V.fetch, V.look_want, V.look_t = {}, nil, false, nil
-        V.head_job, V.dress, V.shop_pick, V.vest_want = nil, nil, nil, false
+        V.head_job, V.dress, V.shop_pick = nil, nil, nil
         vise.storage.remove("uniform_custom_coll")
         vise.storage.remove("uniform_own_coll")
         vise.storage.remove("uniform_head_coll")
@@ -224,6 +224,7 @@ return function(M: any)
         { id = "hands", text = "Gloves", slots = "EABE0032", optional = true, only = "tac" },
         { id = "belt", text = "Belt", slots = "A6D134C6,44ED15BF,926E2995,CA21928E,DAE98552,CB9390D3,E193801E", optional = true },
         { id = "badge", text = "Badge and name", slots = "3F7F3587,31F606EB,F964BFB7,5374A87E", optional = true },
+        { id = "restore", text = "Reapply uniform", info = "Rebuild your current selection without changing departments or buying armour." },
     }
     for _, row in C.SHOP do
         row.info = row.info or "Left / right: take this part from another department."
@@ -283,19 +284,8 @@ return function(M: any)
         return nil
     end
 
-    -- The bought Body Armor goes into every uniform (the uniform takes all other clothes off). The same insert
-    -- native and variant as the plugin's uniform step uses.
-    function V.add_vest(coll: number)
-        local ok, added = call("0x702229C7017811F7", "i32,u64->b", coll,
-            string.format("0x44E21C90%08X", V.vest_item :: number))
-        log(string.format("uniform: vest 0x%08X into the outfit: %s", V.vest_item :: number, tostring(ok and added)))
-    end
-
     -- starts loading a collection onto the player; what = "uniform" | "own"
-    function V.outfit_put_on(coll: number, what: string, prepared: boolean?): boolean
-        if not prepared and what == "uniform" and V.vest_item ~= nil then
-            V.add_vest(coll)
-        end
+    function V.outfit_put_on(coll: number, what: string): boolean
         local ok, taken = pcall(vise.native.call, "VISE::_LOAD_OUTFIT_COLLECTION", "i32->b", coll)
         if ok and taken == true then
             V.dress = { coll = coll, req = nil, waited = 0, what = what }
@@ -486,6 +476,7 @@ return function(M: any)
     end
 
     function V.piece_label(id: string): string
+        if id == "restore" then return "Free" end
         if id == "full" then
             return C.UNIFORMS[V.uniform_pick].name
         end
@@ -501,7 +492,10 @@ return function(M: any)
         end
         local pending = V.look_want or V.fetch ~= nil or V.head_job ~= nil or V.dress ~= nil
         local sex = sex_of(me)
-        if row.id == "full" and not V.uniform_worn and not pending then
+        if row.id == "restore" then
+            -- Leave the selected department and every slot unchanged.
+            V.uniform_retry = -1
+        elseif row.id == "full" and not V.uniform_worn and not pending then
             -- still in own clothes: first put on the saved pick
         elseif row.id == "full" then
             repeat
@@ -564,11 +558,6 @@ return function(M: any)
             if V.own_coll == nil then return end
             V.store_outfit_state()
         end
-        -- wearing armour already (a vest put on before duty): the uniform keeps it
-        local ok_a, armoured = call("PED::_GET_PED_TOTAL_ARMOUR", "h->f32", me)
-        if ok_a and type(armoured) == "number" and armoured > 0 and C.VEST_ITEM ~= nil then
-            V.vest_item = if sex_of(me) == "f" then C.VEST_ITEM.f else C.VEST_ITEM.m
-        end
         if V.custom_coll ~= nil and V.outfit_put_on(V.custom_coll :: number, "uniform") then
             V.dress.custom = true
             V.uniform_retry = -1
@@ -593,7 +582,6 @@ return function(M: any)
     end
 
     function V.take_off_uniform()
-        V.vest_item, V.vest_want = nil, false
         V.uniform_retry = -1
         V.look_want, V.look_t = false, nil
         drop_fetch()
@@ -635,22 +623,6 @@ return function(M: any)
         end
         update_fetch(me, dt)
         V.update_head(me, dt)
-        -- bought on duty: the current look again, this time with the vest
-        if V.vest_want and not V.look_want and V.dress == nil and V.head_job == nil and V.fetch == nil then
-            V.vest_want = false
-            if V.own_coll == nil then
-                V.own_coll = V.outfit_copy(me)
-            end
-            local coll = if V.own_coll ~= nil then V.outfit_copy(me) else nil
-            if coll ~= nil then
-                if V.outfit_put_on(coll, "uniform") then
-                    V.dress.candidate, V.dress.me, V.dress.vest = true, me, true
-                else
-                    V.outfit_release(coll)
-                end
-                V.store_outfit_state()
-            end
-        end
         if V.take_queued() then
             apply_look(me)
         end
@@ -707,7 +679,7 @@ return function(M: any)
                 V.fail_uniform(if d.cancelled then "Selection changed." else "Uniform could not be applied.")
                 return
             end
-            V.commit_uniform(d.coll, d.vest)
+            V.commit_uniform(d.coll)
         end
         if ok and done then
             log(string.format("uniform: %s outfit on after %.1f s", d.what, d.waited))
