@@ -170,25 +170,19 @@ C.VAN_PARTS = { { 0xFDB508CB, 0xBF536A49 }, { 0x3F7F3587, 0x5264ED3A }, { 0xD418
 
     -- A service tow (one car) hooks the car behind the truck, which drives off with it and deletes both out of sight.
     -- ATTACH_ENTITY_TO_ENTITY (0x54F86920946442C7): child, parent, bone, offset, rotation, 4 flags, rotation order, as
-    -- research/florinida-fr calls it (not verified in this mod yet); an error falls back to deleting the car.
-    -- 2026-12-19 in game the car hung level and stiff. Like a wheel lift: the front is lifted on the arm (pitch
-    -- C.TOW_LIFT_DEG), the rear wheels stay on the road. Offsets from both model boxes (V.model_box), else C.TOW_HOOK.
-    C.TOW_HOOK = { 0.0, -6.2, 0.35 } -- fallback offset behind the truck (m)
-    C.TOW_LIFT_DEG, C.TOW_GAP_M = 8.0, 0.35
+    -- Keep the two chassis parallel. The attachment rotation is not a
+    -- wheel-lift angle. A nonzero pitch here stood the vehicle on end.
     C.TOW_GONE_M, C.TOW_GONE_S = 140, 90
-    C.TOW_STUCK_S = 4 -- standing this long, the truck is moved past the queue (hidden)
+    C.TOW_STUCK_S = 4
     local function hook_offset(u: any, car: string): (number, number)
-        local tb = V.model_box ~= nil and V.model_box(u.car) or nil
-        local cb = V.model_box ~= nil and V.model_box(car) or nil
-        if tb == nil or cb == nil then
-            return C.TOW_HOOK[2], C.TOW_HOOK[3]
-        end
-        local lift = math.rad(C.TOW_LIFT_DEG)
-        -- the car's front just behind the truck's rear; nose up by `lift` about the car's origin, and its origin at the
-        -- height that puts the rear bottom corner (lo y, lo z) on the ground both stand on
-        local y = tb.lo[2] - C.TOW_GAP_M - cb.hi[2] * math.cos(lift)
-        local z = -(cb.lo[2] * math.sin(lift) + cb.lo[3] * math.cos(lift)) + tb.lo[3]
-        return y, z
+        local truck = V.model_box and V.model_box(u.car)
+        local load = V.model_box and V.model_box(car)
+        if not truck or not load then return -6.2, 0.0 end
+        return truck.lo[2]-load.hi[2]-0.45, math.clamp(truck.lo[3]-load.lo[3]+0.08,-0.6,0.6)
+    end
+
+    local function tow_arrived(distance, height)
+        return distance<=16 and math.abs(height)<4
     end
 
     -- Keep the first visible position within the nearby-entity search radius.
@@ -241,9 +235,9 @@ C.VAN_PARTS = { { 0xFDB508CB, 0xBF536A49 }, { 0x3F7F3587, 0x5264ED3A }, { 0xD418
         call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", car, true, true)
         call("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", car, false)
         local y, z = hook_offset(u, car)
-        log(string.format("service: tow: hook offset y %.2f z %.2f, lift %.0f deg", y, z, C.TOW_LIFT_DEG))
+        log(string.format("service: tow: level hook y %.2f z %.2f",y,z))
         local ok, err = pcall(vise.native.call, "ENTITY::ATTACH_ENTITY_TO_ENTITY", "h,h,i32,v3,v3,b,b,b,b,i32->",
-            car, u.car, -1, 0.0, y, z, C.TOW_LIFT_DEG, 0.0, 0.0, false, false, false, true, 2)
+            car, u.car, -1, 0.0, y, z, 0.0, 0.0, 0.0, false, false, false, true, 2)
         -- in game 2026-12-19 the call returned ok but the truck left without the car: check it really hangs on
         local ok_a, on = call("ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY", "h,h->b", car, u.car)
         local hooked = ok and ok_a and on == true
@@ -478,10 +472,9 @@ C.VAN_PARTS = { { 0xFDB508CB, 0xBF536A49 }, { 0x3F7F3587, 0x5264ED3A }, { 0xD418
             log(string.format("scene: %s unit: driving to the scene (%s)", u.role, V.hex(u.car)))
             return
         end
-        -- a service tow pulls up in front of the car: behind it are the patrol car and the officer (in game 2026-12-19
-        -- the truck drove into the officer)
-        local ahead = if sc.service and u.role == "tow" then -10 else 12
-        local tx, ty, tz = sc.x - sc.fx * ahead, sc.y - sc.fy * ahead, sc.z
+        local towing = u.role=="tow"
+        local tx,ty,tz=sc.x,sc.y,sc.z
+        if not towing then tx,ty=sc.x-sc.fx*12,sc.y-sc.fy*12 end
         if sc.spot ~= nil then
             tx, ty, tz = sc.spot[1], sc.spot[2], sc.spot[3]
         end
@@ -495,24 +488,14 @@ C.VAN_PARTS = { { 0xFDB508CB, 0xBF536A49 }, { 0x3F7F3587, 0x5264ED3A }, { 0xD418
         end
         if u.phase == "drive" then
             local d = math.huge
-            local cx, cy = pos(u.car)
-            if cx ~= nil then
-                d = math.sqrt(((cx :: number) - tx) ^ 2 + ((cy :: number) - ty) ^ 2)
-            end
-            -- in game 2026-12-19: the tow truck stood 31 m short behind the stopped cars until the 120 s ran out
-            u.stand = if M.speed(u.car) < 1 then (u.stand or 0) + dt else 0
-            -- a service tow must be right in front of the car (in game it counted as arrived 39 m back in the queue)
+            local cx,cy,cz = pos(u.car)
+            if cx then d=math.sqrt((cx-tx)^2+(cy-ty)^2) end
+            u.stand = if M.speed(u.car)<1 then (u.stand or 0)+dt else 0
             local stuck = u.stand > C.VAN_STUCK_S
-            -- 2026-12-19 in game the truck circled the scene to reach the exact point. A service tow parks as soon as
-            -- it is level with or past the car (along its heading) and close to it: no loop back for a few metres
-            local level = false
-            if ahead < 0 and cx ~= nil then
-                local rx, ry = (cx :: number) - sc.x, (cy :: number) - sc.y
-                level = rx * rx + ry * ry <= 16 * 16 and rx * sc.fx + ry * sc.fy >= -3
-            end
-            if (ahead < 0 and (d <= 10 or level or (u.hopped and stuck and d <= 15)))
-                or (ahead >= 0 and (d <= (if u.role == "van" then C.VAN_ARRIVE_M else 25) or (u.role ~= "van" and d <= 45 and stuck))) then
-                call("VEHICLE::BRING_VEHICLE_TO_HALT", "h,f32,i32,b,b->", u.car, if ahead < 0 then 6.0 else 8.0, 5, false, false)
+            if (towing and cz and tow_arrived(d,cz-tz))
+                or (not towing and (d <= (if u.role=="van" then C.VAN_ARRIVE_M else 25)
+                    or (u.role~="van" and d<=45 and stuck))) then
+                call("VEHICLE::BRING_VEHICLE_TO_HALT", "h,f32,i32,b,b->", u.car, if towing then 6.0 else 8.0, 5, false, false)
                 call("VEHICLE::SET_VEHICLE_HANDBRAKE", "h,b->", u.car, true)
                 if u.role == "van" then
                     call("VEHICLE::SET_VEHICLE_HAS_MUTED_SIRENS", "h,b->", u.car, true) -- lights only while it stands
@@ -547,24 +530,32 @@ C.VAN_PARTS = { { 0xFDB508CB, 0xBF536A49 }, { 0x3F7F3587, 0x5264ED3A }, { 0xD418
             end
             -- Never repeat a bad route. Use the existing queue recovery only
             -- at a clear pickup point outside the player's forward view.
-            if u.role=="tow" and ahead<0 then
+            if towing then
                 u.best=math.min(u.best or math.huge,d)
                 local missed=d>u.best+10 or u.stand>C.TOW_STUCK_S or u.elapsed>9
                 if missed and u.elapsed>=6 and not u.hopped and u.t>=(u.retryAt or 0) then
                     u.retryAt=u.t+1
-                    if tow_clear(me,tx,ty,tz,u.car) then
-                        V.jump_to_far(u.car,{tx,ty,tz,math.deg(sc.heading or 0)},me)
-                        u.hopped,u.stand,u.task_t=true,0,99
-                        log("scene: tow unit: recovered at clear pickup point")
-                    else
-                        u.task_t=99
+                    u.task_t=99
+                    -- A blocked approach can recover at either side or end.
+                    for _,v in {{-sc.fx,-sc.fy},{sc.fy,-sc.fx},{-sc.fy,sc.fx},{sc.fx,sc.fy}} do
+                        local node=V.road_node(tx+v[1]*11,ty+v[2]*11,tz)
+                        if node then
+                            local gap=math.sqrt((node[1]-tx)^2+(node[2]-ty)^2)
+                            if gap>=8 and tow_arrived(gap,node[3]-tz)
+                                and tow_clear(me,node[1],node[2],node[3],u.car) then
+                                V.jump_to_far(u.car,node,me)
+                                u.hopped,u.stand=true,0
+                                log("scene: tow unit: recovered at clear pickup point")
+                                return
+                            end
+                        end
                     end
                 end
                 if u.elapsed>13 and not u.delayed then
                     u.delayed=true
-                    hint("DISPATCH","Tow delayed. Keep the space in front of the vehicle clear.",5)
+                    hint("DISPATCH","Tow delayed. Leave room around the vehicle.",5)
                 end
-                if u.elapsed>28 and d>25 then
+                if u.elapsed>28 then
                     fail_unit(sc,u,"no clear access to the vehicle")
                     return
                 end
@@ -581,11 +572,11 @@ C.VAN_PARTS = { { 0xFDB508CB, 0xBF536A49 }, { 0x3F7F3587, 0x5264ED3A }, { 0xD418
             u.task_t += dt
             -- a service tow keeps one route: a new task only every 15 s or when it crosses 60 m (speed change)
             local near = d <= 60
-            if ahead < 0 and (u.task_t >= 15 or near ~= u.was_near) then
+            if towing and (u.task_t >= 15 or near ~= u.was_near) then
                 u.task_t, u.was_near = 0, near
                 V.ai("pull", "TASK::TASK_VEHICLE_DRIVE_TO_COORD", "h,h,v3,f32,i32,u64,i32,f32,f32->",
-                    u.ped, u.car, tx, ty, tz, if near then 12.0 else 22.0, 1, 0, C.STYLE_EMERGENCY, 4.0, 12.0)
-            elseif ahead >= 0 and u.task_t >= 5 then
+                    u.ped, u.car, tx, ty, tz, if near then 9.0 else 18.0, 1, 0, C.STYLE_EMERGENCY, 10.0, 12.0)
+            elseif not towing and u.task_t >= 5 then
                 u.task_t = 0
                 if u.role == "van" then
                     -- never C.STYLE_FLEE: it drove on the wrong side and hit traffic (in game 2026-12-19). A queue is

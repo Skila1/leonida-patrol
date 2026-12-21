@@ -57,6 +57,7 @@
     "scripts/lib/leonida_patrol_command.luau",
     "scripts/lib/leonida_patrol_custody.luau",
     "scripts/lib/leonida_patrol_dispatch.luau",
+    "scripts/lib/leonida_patrol_response.luau",
     "scripts/lib/leonida_patrol_beat.luau",
     "scripts/lib/leonida_patrol_cad.luau",
     "scripts/lib/leonida_patrol_extras.luau",

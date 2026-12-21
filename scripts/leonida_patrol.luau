@@ -2532,6 +2532,7 @@ local function set_duty(me: string, on: boolean)
         V.offer_place = nil
         V.drop_fuel_prompt()
         V.drop_command_prompt()
+        V.clear_response()
         V.release_backup(nil, false)
         V.clear_scene(false, nil)
         V.clear_services(true)
@@ -3912,7 +3913,9 @@ do
         duty=function() return on_duty end, stop=function() return stop end,
         prisoners=function() return prisoners end,
     }
+    services.buffer=handle_buf
     require("leonida_patrol_dispatch")(services)
+    require("leonida_patrol_response")(services)
     require("leonida_patrol_beat")(services)
     require("leonida_patrol_cad")(services)
 end
@@ -5035,6 +5038,15 @@ do
         end
     end)
 end
+-- A separate budget keeps the emergency scan active during calls and menus.
+vise.on_tick(function(dt: number)
+    if not vise.native.available() then return end
+    local ok,err=pcall(V.response_tick,V.tick_me,math.clamp(dt,0.001,0.25))
+    if not ok and not V.response_error then
+        log("rapid response: "..tostring(err))
+        V.response_error=true
+    end
+end)
 -- Patrol car shop: its own handler and step budget (a patrol car has ~150 parts to read and compare).
 vise.on_tick(function(dt: number)
     V.shop_beat = 0
@@ -5187,6 +5199,7 @@ local function cleanup(reason: string?)
         GameUI.remove_blip(V.car_mark.blip)
         V.car_mark = nil
     end
+    V.clear_response()
     V.release_backup(nil, true)
     V.clear_scene(true, nil)
     if V.yield_release_all ~= nil then

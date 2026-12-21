@@ -76,6 +76,7 @@ return function(M: any)
     end)
 
     function V.is_backup_car(h: string): boolean
+        if V.response_owns and V.response_owns(h) then return true end
         for _, b in V.backups do
             if b.car == h then
                 return true

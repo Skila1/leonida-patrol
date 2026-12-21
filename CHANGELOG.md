@@ -8,6 +8,8 @@ yet: if something misbehaves, please open an issue with your `vise.log`.
 ## Unreleased
 
 ### Patrol and dispatch
+- Automatically send three patrol cars during on-duty attacks. Senior Officers receive five cars plus SWAT and a helicopter crew. Check ongoing combat on reload and avoid dispatching another group for each hit.
+- Let tow trucks reach the vehicle from any side. Keep the load parallel to the truck and align the chassis heights.
 - Senior Officers can search every compartment in one action. Interrupted searches leave the previous findings intact.
 - Keep citations available until booking or transport, track issued offences across reloads and show which checks support a citation.
 - Show the XP gap on the HUD and estimated interactions for promotion under Current shift in CAD.

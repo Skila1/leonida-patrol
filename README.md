@@ -139,11 +139,22 @@ Keyboard keys shown are the defaults; change them in the launcher (Controls page
 The HUD always shows the next step and the button for it, so you don't have to
 learn this table.
 
+## Automatic backup
+
+While on duty, an NPC actively fighting you triggers a radio alert and an automatic response. This works outside traffic stops and during calls. Active combat is checked again when the script reloads. A continuing fight uses one response group.
+
+| Patrol rank | Response |
+| --- | --- |
+| Below Senior Officer | Three patrol cars with officers |
+| Senior Officer and above | Five patrol cars, an armored SWAT team in a Police Riot and a Police Maverick with a pilot and rifle gunner |
+
+The mod stages cars and officers in nearby clear spaces and holds the helicopter in a hover. It targets ten seconds for patrol deployment. Terrain, streaming and the engine's entity limits can delay or prevent individual spawns. The log reports actual arrivals and counts after ten seconds. Units clear after 15 seconds without an attacker or when you leave duty.
+
 ## Stops and custody
 
 While on duty, press D-pad Left or Alt+R near a pedestrian to give a move-along order. A refusal gives grounds for arrest in the mod. The same button talks to a stopped driver. Drivers aim for the roadside and can stop in place when no parking point is available.
 
-After an arrest, approach your squad car and select **Seat prisoner**. There are two rear custody seats. Walk back to the stopped car and use **Stopped vehicle** to contact passengers individually. Once the car is empty, approach each door or compartment to search. From Senior Officer onward, choose **Search entire vehicle** from any side. Consent and probable cause rules still apply. Stay within 160 m until finished. Towing ends access. A truck normally approaches from the side or behind you. The 5–10 second ETA depends on traffic and a clear approach.
+After an arrest, approach your squad car and select **Seat prisoner**. There are two rear custody seats. Walk back to the stopped car and use **Stopped vehicle** to contact passengers individually. Once the car is empty, approach each door or compartment to search. From Senior Officer onward, choose **Search entire vehicle** from any side. Consent and probable cause rules still apply. Stay within 160 m until finished. Towing ends access. A truck normally approaches from the side or behind you. The 5–10 second ETA depends on traffic and a clear approach. The truck can stop within 16 m on any side at road level. The towed car attaches level behind it.
 
 ## CAD and dispatch
 

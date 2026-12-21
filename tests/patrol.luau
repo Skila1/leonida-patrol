@@ -69,6 +69,10 @@ prisoners={}
 assert(not tow_clear("me",0,25,0,nil))
 assert(not tow_clear("me",0,-5,0,nil))
 assert(not tow_clear("me",0,-20,8,nil))
+assert(tow_arrived(12,0) and not tow_arrived(25,0) and not tow_arrived(8,9))
+V.model_box=function(h) return {lo={-1,-3,-1},hi={1,2,1}} end
+local tail,height=hook_offset({car="truck"},"car")
+assert(math.abs(tail+5.45)<0.001 and math.abs(height-0.08)<0.001)
 local scene={x=0,y=0,z=0,fx=0,fy=1}
 local tx,ty=tow_start(scene,"me")
 assert(tx==0 and ty==-25)
