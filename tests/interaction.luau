@@ -32,6 +32,18 @@ local function tick(keys)
     end
     V.sync_list_tick()
 end
+-- The row under the mouse is authoritative even if a controller selected another one.
+local mouse,clicked=nil,nil
+V.mouse=function() local m=mouse mouse=nil return m end
+assert(real.menu({"One",{text="Locked",enabled=false},"Three"},{title="Mouse",on_select=function(i) clicked=i end}))
+tick()
+mouse={x=1200,y=535,left=true}
+tick()
+assert(not clicked and focused)
+mouse={x=1200,y=570,left=true}
+tick()
+assert(clicked==3 and not focused)
+V.mouse=nil
 local rows={"Ask for ID",{text="Not available",enabled=false},"Ask questions","Frisk","Tests","Follow","Call","Wait","Citation","Arrest","Release","Transport","Uncuff"}
 assert(real.menu(rows,opts))
 assert(real.is_menu_open())

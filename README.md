@@ -147,11 +147,15 @@ After an arrest, approach your squad car and select **Seat prisoner**. There are
 
 ## CAD and dispatch
 
-Open **CAD terminal** at a station locker or press RB + D-pad Left in a vehicle. Use Left/Right for tabs, Up/Down for rows, A to act, B to go back, X to set a route and Y to zoom. Keyboard equivalents are the arrows, Enter, Backspace, Space and F.
+Open **CAD terminal** at a station locker or press RB + D-pad Left in a vehicle. The patrol terminal shows your current shift, the nearest station, stops, prisoners, reports and Internal Affairs cases. Select the nearest station to set a route.
 
-At **Senior Officer** (750 patrol XP by default), talk to a nearby officer to assign solo patrol or use the Units tab. Calling transport assigns a junior officer when available. Missing intake records open an Internal Affairs case. Check GPS, review the camera, interview the officer and choose whether to authorize arrest. Every third corruption arrest advances one patrol rank, up to the limit.
+Use Left/Right for tabs, Up/Down for rows, A to act and B to go back. In Dispatch HQ, X sets a route and Y zooms. Keyboard equivalents are the arrows, Enter, Backspace, Space and F.
 
-Choose **Dispatch HQ** from a police or sheriff station locker while on duty and between calls. Assign available units to 911 calls, reports and anonymous tips. Select a unit under Units to send it on patrol or recall it. Review the outcome under Reports. Assigned units can finish their work after you leave.
+With the updated `leonida_ui.asi`, click a tab or row to select it. Click the highlighted row again or use the action button to confirm. Right-click goes back. In Dispatch HQ, click an incident marker to select the call. Click the map background to change scale. Restart the game after updating the plugin.
+
+At **Senior Officer** (750 patrol XP by default), talk to a nearby officer to assign solo patrol. Calling transport assigns a junior officer when available. Missing intake records open an Internal Affairs case. Check GPS, review the camera, interview the officer and choose whether to authorize arrest. Every third corruption arrest advances one patrol rank, up to the limit.
+
+Choose **Dispatch HQ** from a police or sheriff station locker while on duty and between calls. Assign available units to 911 calls, reports and anonymous tips. Select a unit on the **Unit board** to send it on patrol or recall it. Dispatch sends the order, the unit acknowledges it and reports arrival. The **Radio log** retains the latest 24 transmissions. Voice playback follows your radio settings and available clips. Completed incident reports go to patrol CAD. Assigned units can finish their work after you leave.
 
 | Dispatch XP | Role | Units |
 | --- | --- | --- |
@@ -162,7 +166,7 @@ Choose **Dispatch HQ** from a police or sheriff station locker while on duty and
 
 Bank robberies and terrorist attacks require two units. Supervisors can select National Guard support in place of one unit. One local lead is always required.
 
-Dispatch simulates responders, incidents, Guard support and Internal Affairs decisions. The CAD grid uses world coordinates and adds incident blips to the game map while open. This build of VISE cannot embed the native map screen. Following a CAD waypoint takes you to the location without spawning a patrol callout.
+Dispatch simulates responders, incidents, Guard support and Internal Affairs decisions. The dispatch map plots world coordinates over an original illustrated chart. Streets and shorelines are approximate. Incident blips appear on the game map while the console is open. Following a dispatch waypoint takes you to the location without spawning a patrol callout.
 
 ## On the radio
 

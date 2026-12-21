@@ -261,6 +261,20 @@ return function(M: any)
         V.closeup(p.weapon.id) -- keeps the camera up
         local slots = C.WEAPON_MODS[p.weapon.id].slots
         local parts = slots[p.slot].parts
+        local m=V.mouse(p)
+        local click=false
+        if m and m.left then
+            local x=1280+(m.x-V.UI.draw.width()/2)/0.6-90
+            local y=1440+(m.y-1080)/0.6
+            local pitch=1692/#slots
+            if x>=0 and x<1692 and y>=840 and y<918 and x%pitch<pitch-16 then
+                p.slot=1+math.floor(x/pitch)
+                p.sel=p.memory.parts[p.slot] or 1
+            elseif x>=0 and x<1676 and y>=944 and y<1248 and (y-944)%76<68 then
+                local i=(p.sel-1)//4*4+1+math.floor((y-944)/76)
+                if parts[i] then click=p.sel==i p.sel=i end
+            end
+        end
         if I.pressed("left") or I.pressed("right") then
             p.slot = (p.slot - 1 + (if I.pressed("left") then -1 else 1)) % #slots + 1
             p.sel = p.memory.parts[p.slot] or 1
@@ -268,9 +282,9 @@ return function(M: any)
             p.sel = (p.sel - 2) % #parts + 1
         elseif I.pressed("down") then
             p.sel = p.sel % #parts + 1
-        elseif I.pressed("accept") then
+        elseif click or I.pressed("accept") then
             pick(p)
-        elseif I.pressed("back") then
+        elseif (m and m.back) or I.pressed("back") then
             if V.open_panel("store", p.rank) then
                 V.panel.sel = p.card
                 return true

@@ -10,7 +10,7 @@ local V={ui_ready=true,calmed={},places={{"Bank",1,2,3,"bank"},{"Shop",55,55,1,"
         draw={width=function() return 1920 end,height=function() return 1080 end,
             shape=noop,rect=noop,text=noop,round_rect=noop}},
     station_name=function() return "Central" end,at_station=yes,remove_blip=noop,
-    block_controls=noop,cap=function(n) return n end,put=noop,
+    mouse=noop,picture=noop,block_controls=noop,cap=function(n) return n end,put=noop,
     record_list=function(p,k,paint) paint(p) end,
     ai=function(name) task=name return true end,
     nearby_peds=function() return {"citizen","cop"} end,is_person=yes,
@@ -41,7 +41,9 @@ assert(not V.open_cad("me",false,false))
 car="squad"
 assert(not V.open_cad("me",true,true))
 assert(V.open_cad("me",false,false))
+assert(V.panel.tab==5 and #data.calls==0)
 press("right")
+assert(V.panel.tab==3)
 press("accept")
 assert(data.units[1].status=="Available")
 car=nil
@@ -50,12 +52,29 @@ assert(V.panel.leave)
 V.panel.onClose()
 assert(V.open_cad("me",true,true))
 assert(#data.units==3 and #data.calls==3)
+assert(data.calls[1].title~=data.calls[2].title)
+local function click(dx,dy)
+    V.mouse=function() return {x=220+dx,y=88+dy,left=true} end
+    press(nil)
+    V.mouse=noop
+end
+click(458,94)
+assert(V.panel.tab==6)
+click(38,94)
+assert(V.panel.tab==1)
+click(52,246)
+assert(V.panel.sel==2)
+click(52,196)
+assert(V.panel.sel==1)
+click(975,867)
+assert(V.panel.zoom)
 press("accept")
 press("accept")
 local c,u=data.calls[1],data.units[1]
 assert(u.job==c.id and #c.units==1)
+assert(#data.radio==2 and data.radio[1].title==u.code and string.find(data.radio[2].details,c.place,1,true))
 D.assign(data.calls[2],u)
-assert(#data.calls[2].units==0)
+assert(#data.radio==2 and #data.calls[2].units==0)
 D.recall(u)
 assert(#c.units==0 and D.available(u))
 D.assign(c,u)

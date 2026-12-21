@@ -4,7 +4,8 @@
 return function(M: any)
     local C,V,D=M.C,M.V,M.V.dispatch
     local data=D.data
-    local tabs={"Incidents","Units","Reports","Internal affairs","Patrol"}
+    local tabs={"Call queue","Unit board","Reports","Internal affairs","Current shift","Radio log"}
+    local headers={"OPEN INCIDENTS","FIELD UNITS","CASE HISTORY","OPEN INQUIRIES","PATROL & CUSTODY","TRANSMISSIONS"}
     local ink={233,241,247,1}
     local muted={151,174,193,1}
     local blue={95,200,246,1}
@@ -17,7 +18,7 @@ return function(M: any)
     local priority={red,gold,blue}
     local guardRow={guard=true}
     local markers={}
-    local selected={1,1,1,1,1}
+    local selected={1,1,1,1,1,1}
     local function atHQ(me)
         local index,d=M.nearest(me)
         local station=index and M.stations[index]
@@ -54,6 +55,7 @@ return function(M: any)
         if p.tab==2 then return data.units end
         if p.tab==3 then return data.reports end
         if p.tab==4 then return data.cases end
+        if p.tab==6 then return data.radio end
         return p.patrol
     end
     local function caption(p,row)
@@ -66,6 +68,7 @@ return function(M: any)
         elseif p.tab==4 then
             return "Officer "..row.name,row.step.."/3",gold
         end
+        if p.tab==6 then return row.details,row.title,mint end
         return row.title,"",ink
     end
     local function currentCall(p)
@@ -80,8 +83,12 @@ return function(M: any)
     local function info(p,row)
         local c=currentCall(p)
         if c and p.detail~="assign" then
-            return "#"..c.id.."   "..c.source.."   /   "..c.place,
-                c.details.."  "..#c.units.." local units. "..math.max(0,c.needed-#c.units-(if c.guard then 1 else 0)).." still needed. "..(if c.guard then "National Guard deployed." else "")
+            local assigned={}
+            for _,id in c.units do table.insert(assigned,data.units[id].code) end
+            if c.guard then table.insert(assigned,"Guard") end
+            local status=if #assigned==0 then "Awaiting response" else table.concat(assigned," + ")
+            return "#"..c.id.."   "..c.source.."   /   "..c.place.."   /   "..status,
+                c.details.."  "..(if #assigned>=c.needed then "Fully assigned." else (c.needed-#assigned).." unit(s) still needed.")
         end
         if not row then return "No entries","New activity will appear here." end
         if p.detail=="decision" then return "Confirm decision",p.file.finding end
@@ -102,33 +109,41 @@ return function(M: any)
         end
         draw.rect(x,y,w,h,{13,30,42,1})
         local target=currentCall(p)
-        local cx,cy,span=-1800,400,16500
-        if p.zoom then
-            cx,cy,span=if target then target.x else p.x,if target then target.y else p.y,4400
+        local cx,cy,scale=-2850,0,0.03
+        local path="leonida_patrol/dispatch.png"
+        if p.zoom and V.chartCrop and V.recording then
+            local focus=target or (p.tab==2 and data.units[p.sel]) or p
+            local sx=math.clamp(math.floor(1236+(focus.x+2850)*0.09-412),0,1648)
+            local sy=math.clamp(math.floor(768-focus.y*0.09-256),0,1024)
+            path..="#"..sx..","..sy..",824,512"
+            cx,cy,scale=(sx+412-1236)/0.09-2850,(768-sy-256)/0.09,0.09
         end
-        local scale=(h-42)/span
+        if not p.zoom or (V.chartCrop and V.recording) then
+            V.picture(path,x,y,w,h,{255,255,255,1})
+        end
+        if p.zoom and (not V.chartCrop or not V.recording) then
+            cx,cy,scale=(target or p).x,(target or p).y,0.09
+            for i=1,9 do draw.rect(x+w*i/10,y,1,h,line) end
+            for i=1,7 do draw.rect(x,y+h*i/8,w,1,line) end
+        end
+        p.pins={}
         local function point(a,b)
             local xx=x+w/2+(a-cx)*scale
             local yy=y+h/2-(b-cy)*scale
             if xx<x+8 or xx>x+w-12 or yy<y+12 or yy>y+h-12 then return nil end
             return xx,yy
         end
-        for i=1,9 do draw.rect(x+w*i/10,y,1,h,line) end
-        for i=1,7 do draw.rect(x,y+h*i/8,w,1,line) end
-        put(if p.zoom then "LOCAL" else "LEONIDA",x+18,y+16,13,muted)
+        draw.round_rect(x+10,y+10,140,32,4,base)
+        put(if p.zoom then "LOCAL" else "LEONIDA",x+18,y+19,13,muted)
         put("N",x+w-34,y+16,13,ink)
-        -- Sample the real point catalog, reserving draw budget on the stock renderer.
-        local step=math.max(1,math.ceil(#V.places/(if V.recording then 24 else 12)))
-        for i=1,#V.places,step do
-            local pt=V.places[i]
-            local a,b=point(pt[2],pt[3])
-            if a then draw.rect(a,b,3,3,{70,99,116,1}) end
-        end
         for i,st in M.stations do
             local a,b=point(st.x,st.y)
             if a then
                 draw.rect(a-4,b-4,9,9,blue)
-                if (i<=5 or p.zoom) and a<x+w-154 then put(V.station_name(st):gsub(" Police Department"," PD"),a+9,b-6,10,muted) end
+                if (i<=5 or p.zoom) and a<x+w-154 then
+                    local name=V.station_name(st):gsub(" Police Department"," PD"):gsub(" Sheriff's Department"," SO"):gsub(" National Coast Guard"," CG")
+                    put(name,a+9,b-6,10,muted)
+                end
             end
         end
         for _,u in data.units do
@@ -145,6 +160,7 @@ return function(M: any)
         for _,c in data.calls do
             local a,b=point(c.x,c.y)
             if a then
+                table.insert(p.pins,{x=a,y=b,call=c})
                 if c==target then draw.shape("circle",a-14,b-14,28,28,{255,255,255,0.35}) end
                 draw.shape("circle",a-7,b-7,14,14,priority[c.priority])
                 put("#"..c.id,if a>x+w-61 then a-50 else a+11,b-13,12,ink)
@@ -152,55 +168,104 @@ return function(M: any)
         end
         local a,b=point(p.x,p.y)
         if a then draw.rect(a-5,b-5,11,11,ink) end
+        draw.round_rect(x+10,y+h-34,361,30,4,base)
         put("PD",x+18,y+h-23,12,blue)
         put("UNITS",x+80,y+h-23,12,mint)
         put("P1",x+166,y+h-23,12,red)
         put("P2",x+219,y+h-23,12,gold)
-        put("YOU",x+278,y+h-23,12,ink)
+        put("P3",x+268,y+h-23,12,blue)
+        put("YOU",x+314,y+h-23,12,ink)
     end
 
+    local function origin(p)
+        local draw=V.UI.draw
+        local w,h=if p.hq then 1480 else 1190,if p.hq then 904 else 756
+        return (draw.width()-w)/2,(draw.height()-h)/2,w,h
+    end
     local function paint(p)
         local draw=V.UI.draw
-        local x,y=(draw.width()-1480)/2,(draw.height()-904)/2
+        local x,y,w,h=origin(p)
         local _,title,_,nextXP=D.rank()
+        local accent=if p.hq then mint else gold
         local function text(t,dx,dy,size,color,width)
             V.put(t,x+dx,y+dy,size,"condensed",color or ink,nil,width)
         end
-        draw.round_rect(x,y,1480,904,12,base)
-        draw.rect(x,y,1480,4,blue)
-        text(if p.hq then "LEONIDA    /    DISPATCH HQ" else "LEONIDA    /    MOBILE CAD",32,28,25,ink)
-        text(title.."    "..data.xp..(if nextXP then " / "..nextXP else "").." XP     "..#data.units.." units     "..data.closed.." cleared",785,32,17,mint,652)
-        for i,tab in tabs do
-            local left=30+(i-1)*280
-            local active=i==p.tab
-            text(tab,left,86,18,if active then ink else muted)
-            if active then draw.rect(x+left,y+115,236,3,blue) end
+        local function body(t,dx,dy,width)
+            draw.text(t,x+dx,y+dy,{size=V.cap(15,"plain"),capline=true,wrap=width,line_gap=5,color=muted})
+        end
+        draw.round_rect(x,y,w,h,10,base)
+        draw.rect(x,y,w,4,accent)
+        V.picture("leonida_patrol/seal.png",x+25,y+12,55,55,{255,255,255,1})
+        text("LEONIDA    /    PUBLIC SAFETY",92,16,11,accent)
+        text(if p.hq then "Dispatch operations" else "Patrol records   •   CAD",92,36,22,ink)
+        if p.hq then
+            text(title.."     "..data.xp..(if nextXP then " / "..nextXP else "").." XP     "..#data.units.." units     "..data.closed.." cleared",740,30,16,muted,630)
+        else
+            text(M.rank(M.xp()).."    /    "..M.xp().." XP",710,30,16,muted,380)
+        end
+        text("×",w-50,24,22,ink)
+        for i,id in p.pages do
+            local left=30+(i-1)*210
+            local active=id==p.tab
+            text(tabs[id],left,88,16,if active then ink else muted)
+            if active then draw.rect(x+left,y+115,184,3,accent) end
         end
         local rows=entries(p)
+        p.painted=table.clone(rows)
         local first=math.max(1,p.sel-8)
-        local head=if p.detail=="assign" then "Assign  /  "..p.call.title elseif p.detail then "Disposition" else tabs[p.tab]
-        text(head,32,144,20,blue,432)
-        text((if #rows>0 then p.sel else 0).." / "..#rows,510,147,14,muted)
+        local head=if p.detail=="assign" then "Assign  /  "..p.call.title elseif p.detail then "Disposition" else headers[p.tab]
+        text(head,32,144,16,accent,432)
+        text((if #rows>0 then p.sel else 0).." / "..#rows,510,145,13,muted)
         for i=first,math.min(first+8,#rows) do
             local ay=186+(i-first)*52
             local name,status,col=caption(p,rows[i])
             draw.round_rect(x+30,y+ay,570,47,4,if p.sel==i then {40,75,100,1} else surface)
-            if p.sel==i then draw.rect(x+30,y+ay,4,47,blue) end
+            if p.sel==i then draw.rect(x+30,y+ay,4,47,accent) end
             text(name,46,ay+15,16,ink,382)
             text(status,436,ay+16,13,col,150)
         end
         if #rows==0 then text("No entries",46,202,16,muted) end
-        map(p,x+626,y+140,824,512)
-        local heading,body=info(p,rows[p.sel])
-        text(heading,32,682,19,ink,1390)
-        draw.text(body,x+32,y+718,{size=V.cap(15,"plain"),capline=true,wrap=1380,line_gap=4,color=muted})
-        text(p.message or D.notice or ("Corrupt officers arrested   "..data.arrests.."    /    Next promotion in "..(3-data.arrests%3)),32,786,16,gold,1410)
-        draw.rect(x+30,y+829,1420,1,line)
-        local action=if p.detail then "Confirm" elseif p.tab==1 then (if p.hq then "Assign" else "Route")
-            elseif p.tab==2 then "Patrol / recall" elseif p.tab==4 then "Investigate" else "Review"
-        local help=if V.pad then "Left/right  Tabs      Up/down  Select      A  "..action.."      X  Route      Y  Zoom      B  Back"
-            else "Left/right  Tabs      Up/down  Select      Enter  "..action.."      Space  Route      F  Zoom      Backspace  Back"
-        text(help,32,854,16,ink,1410)
+        local heading,description=info(p,rows[p.sel])
+        if p.hq then
+            map(p,x+626,y+140,824,512)
+            text(heading,32,677,18,ink,1400)
+            body(description,32,711,1390)
+            draw.round_rect(x+30,y+771,w-60,46,5,surface)
+            text(if p.message and not string.find(p.message,"   /   ",1,true) then "SYSTEM" else "RADIO   01",44,787,13,mint)
+            text(p.message or D.notice or "Channel clear",165,785,15,ink,1250)
+        else
+            draw.round_rect(x+625,y+140,535,512,6,surface)
+            text(if p.tab==4 then "PROFESSIONAL STANDARDS" else "OFFICER COPY",651,170,13,gold)
+            text(heading,651,211,20,ink,480)
+            draw.rect(x+651,y+256,480,1,line)
+            body(description,651,282,475)
+            if p.tab==5 and V.hud then
+                local stats=V.hud
+                for i,item in {{"Arrests",stats.arrests},{"Citations",stats.citations},{"Pursuits won",stats.pursuits},{"In custody",stats.prisoners}} do
+                    text(item[1],651,360+42*i,14,muted)
+                    text(tostring(item[2] or 0),1070,360+42*i,15,ink)
+                    draw.rect(x+651,y+386+42*i,480,1,line)
+                end
+            end
+            if p.tab==4 then
+                text("IA arrests     "..data.arrests.."      /      Next promotion in "..(3-data.arrests%3),651,536,15,muted,472)
+            end
+            if p.message then body(p.message,651,585,475) end
+        end
+        draw.rect(x+30,y+h-75,w-60,1,line)
+        local action=if p.detail then "Confirm" elseif p.tab==1 then "Assign" elseif p.tab==2 then "Patrol / recall" elseif p.tab==4 then "Investigate" elseif p.tab==5 and rows[p.sel] and rows[p.sel].station then "Route" else "Next"
+        text(if V.pad then "Left/right   Tabs      Up/down   Select" else "Click to select    •    Right-click to go back",32,h-45,14,muted,430)
+        local buttons={if V.pad then "B   Back" else "Back",if V.pad then "A   "..action else action}
+        if p.hq then
+            table.insert(buttons,if V.pad then "Y   Zoom" else "Zoom")
+            table.insert(buttons,if V.pad then "X   Route" else "Route")
+        end
+        for i,label in buttons do
+            local dx=w-22-i*178
+            draw.round_rect(x+dx,y+h-59,164,40,4,if i==2 then accent else surface)
+            text(label,dx+14,h-46,14,if i==2 then base else ink,139)
+        end
+        if #rows>9 then text("▲     ▼",400,143,14,ink) end
     end
     local function back(p)
         p.detail,p.file,p.call,p.message=nil,nil,nil,nil
@@ -212,25 +277,60 @@ return function(M: any)
         if not I.held("accept") then p.blockAccept=false end
         if not I.held("back") then p.blockBack=false end
         if p.action then return true end
-        if I.pressed("back") and not p.blockBack then
+        local mouse=V.mouse(p)
+        local accept,close,route,zoom=false,false,false,false
+        if mouse then
+            local x,y,w,h=origin(p)
+            local dx,dy=mouse.x-x,mouse.y-y
+            close=mouse.back or (mouse.left and dx>w-70 and dx<w and dy>0 and dy<65)
+            if mouse.left and dy>=h-59 and dy<h-19 then
+                local i=math.ceil((w-22-dx)/178)
+                local offset=dx-(w-22-i*178)
+                if offset>=0 and offset<164 then
+                    close,accept,zoom,route=i==1,i==2,i==3,i==4
+                end
+            elseif mouse.left and dy>=72 and dy<120 and not p.detail then
+                local tab=p.pages[1+math.floor((dx-30)/210)]
+                if tab then p.tab=tab back(p) end
+            elseif mouse.left and dx>=30 and dx<600 and dy>=186 and dy<654 and (dy-186)%52<47 then
+                local i=math.max(1,p.sel-8)+math.floor((dy-186)/52)
+                local row=entries(p)[i]
+                if row and p.painted and p.painted[i]==row then
+                    accept=p.sel==i
+                    p.sel=i
+                    p.message=nil
+                end
+            elseif mouse.left and dx>=390 and dx<470 and dy>128 and dy<180 then
+                p.sel+=if dx<427 then -1 else 1
+            elseif mouse.left and p.hq and dx>=626 and dx<1450 and dy>=140 and dy<652 then
+                local hit=nil
+                for _,pin in p.pins or {} do
+                    if (mouse.x-pin.x)^2+(mouse.y-pin.y)^2<16^2 then hit=table.find(data.calls,pin.call) break end
+                end
+                if hit and not p.detail then
+                    p.tab,p.sel,p.message=1,hit,nil
+                else zoom=true end
+            end
+        end
+        if close or (I.pressed("back") and not p.blockBack) then
             if p.detail then back(p) return true end
             if p.locker then return V.open_panel("locker",0) end
             return false
         end
         if not p.detail and (I.pressed("left") or I.pressed("right")) then
-            p.tab=(p.tab-1+(if I.pressed("left") then -1 else 1))%#tabs+1
+            p.tab=p.pages[(table.find(p.pages,p.tab)-1+(if I.pressed("left") then -1 else 1))%#p.pages+1]
             back(p)
         end
         local rows=entries(p)
         p.sel=math.clamp(p.sel,1,math.max(#rows,1))
-        if I.pressed("extra") then p.zoom=not p.zoom end
+        if p.hq and (zoom or I.pressed("extra")) then p.zoom=not p.zoom end
         if #rows>0 then
             if I.pressed("up") or I.pressed("down") then
                 p.sel=(p.sel-1+(if I.pressed("up") then -1 else 1))%#rows+1
                 p.message=nil
-            elseif I.pressed("alt") then
+            elseif p.hq and (route or I.pressed("alt")) then
                 p.action={route=currentCall(p) or false}
-            elseif not p.blockAccept and I.pressed("accept") and p.shown==rows[p.sel] then
+            elseif (accept or (not p.blockAccept and I.pressed("accept"))) and p.shown==rows[p.sel] then
                 p.action={row=rows[p.sel]}
                 p.blockAccept=true
             end
@@ -240,8 +340,8 @@ return function(M: any)
     end
 
     local function execute(p,a)
-        if a.route~=nil or (p.tab==1 and not p.hq) then
-            local c=if a.route~=nil then a.route else a.row
+        if a.route~=nil then
+            local c=a.route
             if not c or not table.find(data.calls,c) then return "Select an active incident to route." end
             V.set_route(c.x,c.y,c.z)
             return "Waypoint set for "..c.place
@@ -257,12 +357,12 @@ return function(M: any)
             return result
         elseif p.tab==1 then
             if not table.find(data.calls,row) then return "Incident closed." end
+            if #row.units+(if row.guard then 1 else 0)>=row.needed then return "Fully assigned. Use the Unit board to recall a responder." end
             p.detail,p.call,p.sel="assign",row,1
             for i,u in data.units do if D.available(u) then p.sel=i break end end
             return "Choose an available unit."
         elseif p.tab==2 then
-            if not p.hq and not V.senior() then return "Unit orders require Senior Officer or a dispatch shift." end
-            if not p.hq and row.status~="Patrol" and row.status~="Available" then return "Only HQ can recall responders." end
+            if not p.hq then return "HQ access required." end
             return if row.status=="Available" then D.patrol(row) else D.recall(row)
         elseif p.tab==4 then
             if not V.senior() then return "Senior Officer access required." end
@@ -270,7 +370,16 @@ return function(M: any)
             p.file,p.detail,p.sel=row,"decision",1
             return "Confirm the disposition. Back cancels."
         end
-        return row.details
+        if p.tab==5 and row.station then
+            V.set_route(row.station.x,row.station.y,row.station.z)
+            return "Station waypoint set."
+        end
+        local list=entries(p)
+        if #list>0 then
+            p.sel=p.sel%#list+1
+            selected[p.tab]=p.sel
+        end
+        return nil
     end
 
     function V.open_cad(me,hq,locker)
@@ -291,15 +400,16 @@ return function(M: any)
         end
         local x,y=M.pos(me)
         if not x or not V.UI or not V.ui_ready or (V.UI.busy() and not locker) then return false end
-        D.start()
+        if hq then D.start() end
+        local pages=if hq then {1,2,6} else {5,3,4}
         local p={id=if hq then "dispatch" else "cad",hq=hq,locker=locker,x=x,y=y,localUnits={},
-            tab=1,sel=selected[1],patrol={},revision=0,refresh=0,step=step,
+            pages=pages,tab=pages[1],sel=selected[pages[1]],patrol={},revision=0,refresh=0,step=step,
             paint=function(self,top)
                 if not top then return end
-                local row=entries(self)[self.sel]
-                self.shown=row
+
                 local key=table.concat({self.revision,self.tab,self.sel,self.detail or "",self.zoom and 1 or 0,V.pad and 1 or 0},"/")
                 V.record_list(self,key,paint)
+                self.shown=self.painted and self.painted[self.sel]
             end,
             onClose=function()
                 V.dispatching=false
@@ -344,9 +454,14 @@ return function(M: any)
         if p.call and not table.find(data.calls,p.call) then back(p) end
         local x,y=M.pos(me)
         if x then p.x,p.y=x,y end
-        p.localUnits=V.patrol_positions()
+        if p.hq then p.localUnits=V.patrol_positions() pins() return end
         local _,nextXP=M.rank(M.xp())
-        p.patrol={{title=M.rank(M.xp()),details=tostring(M.xp()).." patrol XP. "..(if nextXP then "Next rank at "..nextXP.."." else "Highest patrol rank.")}}
+        p.patrol={{title="Officer status",details=M.rank(M.xp()).." on duty. "..(if nextXP then (nextXP-M.xp()).." XP to promotion." else "Highest patrol rank.")}}
+        local index,distance=M.nearest(me)
+        if index and M.stations[index] then
+            local station=M.stations[index]
+            table.insert(p.patrol,{title="Nearest station",details=V.station_name(station).."   /   "..math.floor(distance).." m away.",station=station})
+        end
         local s=M.stop()
         if s then
             local r=s.record
@@ -356,7 +471,6 @@ return function(M: any)
         for _,q in M.prisoners() do
             table.insert(p.patrol,{title=q.name,details="Custody / "..q.stage..(if q.seat then " / rear seat "..q.seat else "")})
         end
-        pins()
     end
     function V.close_cad()
         clearPins()

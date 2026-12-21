@@ -75,6 +75,7 @@ return function(M: any)
         end
         if ok then
             controlled[cop]=true
+            D.transmit("Dispatch","Local unit, begin solo patrol in your sector.")
             D.record("Solo patrol","A local officer started "..(if car then "a vehicle patrol." else "a foot patrol."))
         end
         M.hint("PATROL",if ok then "Officer assigned to solo patrol." else "Officer unavailable. Ask again when they are on foot.",5)

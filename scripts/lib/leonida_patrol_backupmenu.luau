@@ -73,7 +73,8 @@ return function(M: any)
         local function hit(pad: string, key: string): boolean
             return inp.pad_just_pressed(pad) or inp.just_pressed(key)
         end
-        if not on_duty or V.panel ~= nil or V.show ~= nil or clock() - m.t0 > C.BK_CLOSE_S
+        local mouse=V.mouse(m)
+        if (mouse and mouse.back) or not on_duty or V.panel ~= nil or V.show ~= nil or clock() - m.t0 > C.BK_CLOSE_S
             or hit("B", "BACKSPACE") or inp.pad_just_pressed("DPAD_DOWN") then
             V.bk = nil
             return
@@ -82,10 +83,19 @@ return function(M: any)
         m.a = math.clamp((clock() - m.born) / 0.14, 0, 1) -- slide-in; the draw functions only read it
         local n = #C.BK_UNITS
         local step = (if hit("DPAD_RIGHT", "RIGHT") then 1 else 0) - (if hit("DPAD_LEFT", "LEFT") then 1 else 0)
+        local click=false
+        if mouse and mouse.left and m.a==1 then
+            local dx=mouse.x-(V.UI.draw.width()-PANEL_W)/2-189*S+CARD_W/2
+            local dy=mouse.y-(BOTTOM-PANEL_H)-100*S
+            local i=1+math.floor(dx/PITCH)
+            if dy>=0 and dy<CARD_H and dx%PITCH<CARD_W and m.on[i] then
+                m.sel,click=i,true
+            end
+        end
         if step ~= 0 then
             m.sel = (m.sel - 1 + step) % n + 1
             m.t0 = clock()
-        elseif hit("A", "ENTER") and m.on[m.sel] then
+        elseif (click or hit("A", "ENTER")) and m.on[m.sel] then
             local u = C.BK_UNITS[m.sel]
             if u.unit ~= nil then
                 V.want_unit = u.unit

@@ -186,6 +186,13 @@ V.change_piece("player", restore, 1)
 assert(V.look_want and V.uniform_pick == department and V.pay == balance and #jobs == 2)
 print("Armour, full restock and free reapply checks passed")
 
+local panel={}
+V.panel=panel
+callbacks["lp.ui.pointer"]("1500,407,1")
+assert(V.mouse({})==nil)
+local edge=V.mouse(panel)
+assert(edge and edge.left and edge.x==1500 and not V.mouse(panel))
+V.panel=nil
 -- A rejected event must not stop input processing or replay the failed buffer.
 local rejected=0
 vise.events.emit=function(_,frame)

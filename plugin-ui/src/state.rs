@@ -14,6 +14,8 @@ pub enum Cmd {
     Image { at: [f32; 4], colour: Colour, path: String },
 }
 
+// Only the latest position matters. Latch button edges until the next game tick.
+pub static POINTER: Mutex<Option<(i32, i32, u8)>> = Mutex::new(None);
 pub static STATE: Mutex<Option<(Instant, Vec<Cmd>)>> = Mutex::new(None);
 pub static LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
 pub static STOP: AtomicBool = AtomicBool::new(false);

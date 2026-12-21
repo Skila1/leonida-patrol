@@ -10,7 +10,22 @@ return function(M: any)
     local alpha = 1
     local real: any = nil
 
-    vise.events.on("lp.ui.pong", function()
+    local pointer=nil
+    vise.events.on("lp.ui.pointer",function(value)
+        if not own or type(value)~="string" then return end
+        local x,y,b=string.match(value,"^(%d+),(%d+),(%d+)$")
+        if not x then return end
+        local target=V.sync_list or V.panel or V.bk
+        if not target then return end
+        pointer={x=tonumber(x),y=tonumber(y),left=b=="1",back=b=="2",target=target,age=0}
+    end)
+    function V.mouse(p)
+        if not pointer or p~=pointer.target or pointer.used then return nil end
+        pointer.used=true
+        return pointer
+    end
+    vise.events.on("lp.ui.pong", function(version)
+        V.chartCrop=version=="pointer"
         if not own then
             own = true
             M.log("menus: drawn by leonida_ui")
@@ -110,6 +125,17 @@ return function(M: any)
 
     -- once a tick, after the kit's tick
     function V.ui_flush()
+        if pointer then
+            pointer.age+=1
+            if pointer.target~=(V.sync_list or V.panel or V.bk) or pointer.age>80 then
+                pointer=nil
+            elseif #cmds>0 then
+                alpha=1
+                local x,y=pointer.x,pointer.y
+                rect(x-6,y-6,13,13,7,{8,20,27,1})
+                rect(x-4,y-4,9,9,5,{255,255,255,1})
+            end
+        end
         if #cmds > 0 then
             local frame = table.concat(cmds, "~")
             table.clear(cmds)

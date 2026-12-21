@@ -4937,6 +4937,7 @@ V.tick_body = function(dt: number)
     MT.lap("police_cars")
 end
 
+-- CAD and dispatch use independent tabs with pointer input from leonida_ui.
 -- UI kit tick: its own handler, registered before the main one. VISE gives every handler 20000 steps per tick; sharing
 -- them with the mod's work stopped everything when a long message was drawn (2026-12-12).
 vise.on_tick(function(_dt: number)

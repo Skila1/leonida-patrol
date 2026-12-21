@@ -44,6 +44,13 @@ unsafe extern "C" fn on_tick(_user: *mut c_void, _dt: f64) {
     let lines = std::mem::take(&mut *state::lock(&state::LOG));
     let guard = state::lock(&SESSION);
     let Some(s) = guard.as_ref() else { return };
+    let pointer = state::lock(&state::POINTER).take();
+    if let Some((x, y, buttons)) = pointer
+        && let Some(f) = s.host.emit_event
+    {
+        let msg = format!(r#""{x},{y},{buttons}""#);
+        unsafe { f(s.host.ctx, Str::new("lp.ui.pointer"), Str::new(&msg), EMIT_DEFERRED) };
+    }
     for line in lines {
         log(s.host, &line);
     }
@@ -65,7 +72,7 @@ unsafe extern "C" fn on_event(_user: *mut c_void, name: Str, payload: Str) {
         if state::ALIVE.load(Relaxed)
             && let Some(f) = s.host.emit_event
         {
-            unsafe { f(s.host.ctx, Str::new("lp.ui.pong"), Str::new("\"ok\""), EMIT_DEFERRED) };
+            unsafe { f(s.host.ctx, Str::new("lp.ui.pong"), Str::new("\"pointer\""), EMIT_DEFERRED) };
         }
     } else if name == "lp.ui.frame" {
         // a JSON string without escapes: strip the quotes

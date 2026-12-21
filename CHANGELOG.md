@@ -8,6 +8,8 @@ yet: if something misbehaves, please open an issue with your `vise.log`.
 ## Unreleased
 
 ### Patrol and dispatch
+- Separate patrol CAD records and investigations from the dispatch queue, unit board and radio log. Add a chart, clickable markers, agency seal and local zoom.
+- Send assignments, acknowledgments, patrol orders and arrival updates over the radio. Keep a written log when a voice clip is unavailable.
 - Drivers can stop and be contacted even when the road has no detected shoulder. A stationary driver no longer gets a second parking task.
 - Align handcuffing, reserve two rear seats and keep the stopped car available for passenger contacts and evidence searches.
 - Add move-along orders with a 20% refusal chance, solo patrol orders and delegated bookings. A 4% chance of a payoff on delegated pickup opens an investigation. Three corruption arrests earn a promotion.
@@ -18,7 +20,7 @@ yet: if something misbehaves, please open an issue with your `vise.log`.
 - Questions, tests and citations stay open until you go back. Done, Asked and Issued labels track progress for the current citizen. Back returns to the selected action. ID checks, plate checks and frisks keep the menu open.
 - Locker, uniform and weapon menus remember the last selection during the session, including the part selected in each weapon slot.
 - The same highlighted row now determines which action runs. The menu ignores the button held while opening it and skips unavailable actions.
-- Use the D-pad or left stick and A/B, or the arrow keys and Enter/Backspace. The panel does not track a mouse pointer.
+- Use the D-pad or left stick and A/B, or the arrow keys and Enter/Backspace. The updated overlay also supports mouse clicks and right-click to go back.
 - The full citation list includes Back. Long incident and cuffed-person menus scroll, with pages on the native fallback.
 - Impound prompts stay out of the way while talking to a citizen.
 

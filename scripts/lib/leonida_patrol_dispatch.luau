@@ -24,8 +24,19 @@ return function(M: any)
     if type(state) ~= "table" or state.version ~= 1 then
         state = {version=1,xp=0,seq=0,closed=0,arrests=0,calls={},units={},reports={},cases={},next=0}
     end
-    D.data = state
     local dirty, elapsed = false, 0
+    D.data = state
+    state.radio = state.radio or {}
+    function D.transmit(sender,line)
+        table.insert(state.radio,1,{title=sender,details=line})
+        if #state.radio>24 then table.remove(state.radio) end
+        dirty=true
+        -- Use the existing radio speaker selection and the player's voice preference.
+        M.hint("RADIO",sender..": "..line,6)
+        D.notice=sender.."   /   "..line
+        return D.notice
+    end
+
     function D.save()
         vise.storage.set("dispatch_v1",state)
         dirty = false
@@ -69,8 +80,15 @@ return function(M: any)
     end
 
     local function generate()
-        local event=choose(events)
-        if event[7] and rand()>0.35 then event=choose({events[1],events[2],events[3],events[4]}) end
+        local choices={}
+        for _,event in events do
+            local used=false
+            for _,c in state.calls do if c.title==event[2] then used=true break end end
+            if not used then table.insert(choices,event) end
+        end
+        if #choices==0 then return end
+        local event=choose(choices)
+        if event[7] and rand()>0.35 and not choices[1][7] then event=choices[1] end
         local pt=site(event[6])
         if not pt then return end
         state.seq+=1
@@ -98,15 +116,18 @@ return function(M: any)
         if #c.units+(if c.guard then 1 else 0)>=c.needed then return "All required units assigned." end
         u.status,u.job="En route",c.id
         table.insert(c.units,u.id)
-        D.report(u.code.." dispatched",c.title.." at "..c.place)
+        local line="Priority "..c.priority..", "..c.title.." at "..c.place.."."
+        local msg=D.transmit("Dispatch",u.code..", respond. "..line)
+        D.transmit(u.code,"10-4, en route to "..c.place..".")
         D.save()
-        return u.code.." responding to #"..c.id
+        return msg
     end
     function D.guard(c)
         if not table.find(state.calls,c) or not c.major or D.rank()<#ranks then return "Supervisor and major incident required." end
         if c.guard then return "National Guard already assigned." end
         if #c.units>=c.needed then return "All required units assigned." end
         c.guard=true
+        D.transmit("Dispatch","National Guard, support local units at "..c.place..". "..c.title..".")
         D.report("National Guard deployed",c.title.." at "..c.place..". Evacuation support and perimeter relief.")
         D.save()
         return "Guard deployed. Send one local unit to lead."
@@ -118,8 +139,9 @@ return function(M: any)
             if i then table.remove(c.units,i) end
         end
         u.job,u.status,u.patrol=nil,"Available",nil
+        local msg=D.transmit("Dispatch",u.code..", stand down and return to service.")
         D.save()
-        return u.code.." recalled"
+        return msg
     end
     local function advance(u,x,y,dt,speed)
         local dx,dy=x-u.x,y-u.y
@@ -134,7 +156,7 @@ return function(M: any)
         local pt=site(nil)
         if not pt then return "No patrol area available." end
         u.status,u.patrol="Patrol",{x=pt[2],y=pt[3],place=pt[1]}
-        if not continuing then D.save() end
+        if not continuing then D.transmit("Dispatch",u.code..", patrol the area around "..pt[1]..".") D.save() end
         return u.code.." on patrol near "..pt[1]
     end
     local pending=0
@@ -160,7 +182,7 @@ return function(M: any)
                 local u=state.units[id]
                 if u.status=="En route" and advance(u,c.x,c.y,dt,if c.priority==1 then 125 else 92) then
                     u.status="On scene"
-                    D.notice=u.code.." on scene at #"..c.id
+                    D.transmit(u.code,"On scene at "..c.place..". Incident "..c.id..".")
                 end
                 if u.status=="On scene" then arrived+=1 end
             end
@@ -211,6 +233,7 @@ return function(M: any)
         if not u then return false end
         u.status,u.patrol="Transport",nil
         p.delegate=u.id
+        D.transmit("Dispatch",u.code..", prisoner transport for "..p.name..".")
         D.report(u.code.." • Booking",u.rank.." "..u.name.." assigned to "..p.name)
         D.save()
         M.hint("TRANSPORT",u.rank.." "..u.name.." will handle booking for "..p.name..".",6)

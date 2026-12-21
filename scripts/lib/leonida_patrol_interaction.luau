@@ -62,7 +62,7 @@ return function(M: any)
             if mark then V.put(mark, x+w-14, top+11, 11, "bold", if active then C.G_INK else C.G_C, "right") end
         end
         V.put(if V.pad then "D-pad   Move      A   Select      B   Back"
-            else "Arrows   Move      Enter   Select      Backspace   Back",
+            elseif V.chartCrop then "▲  Previous              ▼  Next       Right-click   Back" else "Arrows   Move      Enter   Select      Backspace   Back",
             x + 14, y + h - 24, 12, "bold", C.G_M, nil, w - 28)
     end
 
@@ -73,14 +73,29 @@ return function(M: any)
         if not I.held("accept") then p.acceptReady = true end
         if not I.held("back") then p.backReady = true end
         if not p.drawn or p.pending then return true end
-        if p.backReady and I.pressed("back") then
+        local m=V.mouse and V.mouse(p)
+        local click=false
+        if m and m.left then
+            local n=math.min(limit,#p.rows)
+            local dx=m.x-math.max(16,(V.UI.draw.width()-1920)/2+184)
+            local dy=m.y-math.floor((V.UI.draw.height()-80-n*34)/2)-42
+            if dx>=6 and dx<378 and dy>=0 and dy<n*34 and dy%34<32 then
+                local i=p.first+math.floor(dy/34)
+                if enabled(p.rows[i]) then
+                    p.row,p.visible,click=i,i,true
+                end
+            elseif dx>=6 and dx<378 and dy>=n*34 and dy<n*34+36 then
+                if dx<180 then move(p,-1) else move(p,1) end
+            end
+        end
+        if (m and m.back) or (p.backReady and I.pressed("back")) then
             p.done = true
             return false
         end
         local up, down = I.pressed("up"), I.pressed("down")
         if up ~= down then
             move(p, if up then -1 else 1)
-        elseif p.acceptReady and I.pressed("accept") and p.visible == p.row and enabled(p.rows[p.row]) then
+        elseif (click or (p.acceptReady and I.pressed("accept"))) and p.visible == p.row and enabled(p.rows[p.row]) then
             local row = p.rows[p.row]
             local mark = p.opts.in_place or (type(row) == "table" and row.in_place)
             if mark and label(row) ~= "Back" then

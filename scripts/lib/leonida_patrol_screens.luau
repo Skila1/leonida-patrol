@@ -103,7 +103,32 @@ return function(M: any)
         end
         if not I.held("accept") then p.blockAccept = false end
         if not I.held("back") then p.blockBack = false end
-        if I.pressed("back") and not p.blockBack then
+        local m=V.mouse and V.mouse(p)
+        local click,modify=false,false
+        if m and m.left and p.t>=0.14 then
+            if p.id=="store" then
+                local dx=(m.x-(V.UI.draw.width()-1920)/2)/0.75-90
+                local i=1+math.floor(dx/241)
+                if m.y>=766.5 and m.y<920 and dx%241<227 and p.rows[i] then
+                    click=p.sel==i
+                    p.sel=i
+                elseif p.buttons and math.abs(m.y-p.buttons.y)<20 then
+                    for name,box in p.buttons do
+                        if name~="y" and m.x>=box[1] and m.x<=box[2] then
+                            if name=="back" then m.back=true end
+                            modify,click=name=="modify",name=="accept"
+                        end
+                    end
+                end
+            elseif m.x>=36 and m.x<524 and m.y>=184 then
+                local pitch=math.min(60,600//n)
+                local i=1+math.floor((m.y-184)/pitch)
+                if p.rows[i] and (m.y-184)%pitch<pitch-6 then
+                    p.sel,p.said,click=i,nil,true
+                end
+            end
+        end
+        if (m and m.back) or (I.pressed("back") and not p.blockBack) then
             if p.id == "locker" then return false end
             return V.open_panel("locker", 0)
         end
@@ -116,11 +141,11 @@ return function(M: any)
         elseif p.id == "shop" and (I.pressed("left") or I.pressed("right")) then
             V.shop_pick = { row = p.rows[p.sel], dir = if I.pressed("left") then -1 else 1 }
             p.said = nil
-        elseif p.id == "store" and I.pressed("alt") then
+        elseif p.id == "store" and (modify or I.pressed("alt")) then
             if V.open_modify ~= nil and V.open_modify(p.rows[p.sel], p.sel, p.rank) then
                 return true -- the modify panel took this one's place
             end
-        elseif I.pressed("accept") and not p.blockAccept then
+        elseif click or (I.pressed("accept") and not p.blockAccept) then
             p.blockAccept = true
             local item, locked = store_item(p)
             if p.id == "shop" then
@@ -362,16 +387,21 @@ return function(M: any)
         local back = { key = "ui_back", label = "Back" }
         local rx, ry = at(2420, 1316)
         local bx = rx - V.draw_prompt(back, 0, ry - 16, 32, true)
+        p.buttons={y=ry,back={bx,rx}}
         V.draw_prompt(back, bx, ry - 16, 32)
         if state ~= "locked" and state ~= "poor" then
             local accept = { key = "ui_ok", label = label }
+            local right=bx-40
             bx -= 40 + V.draw_prompt(accept, 0, ry - 16, 32, true)
+            p.buttons.accept={bx,right}
             V.draw_prompt(accept, bx, ry - 16, 32)
         end
         if state == "owned" or state == "equipped" then
             if not V.mods_off and C.WEAPON_MODS ~= nil and C.WEAPON_MODS[item.id] ~= nil then
                 local modify = { key = "ui_alt", label = "Modify" }
-                V.draw_prompt(modify, bx - 40 - V.draw_prompt(modify, 0, ry - 16, 32, true), ry - 16, 32)
+                local left=bx-40-V.draw_prompt(modify, 0, ry-16, 32, true)
+                p.buttons.modify={left,bx-40}
+                V.draw_prompt(modify, left, ry - 16, 32)
             end
         end
         store_pictures(p)
@@ -446,9 +476,8 @@ return function(M: any)
             id = "controls",
             step = function(p: any, dt: number): boolean
                 p.t += dt
-                if from then
-                end
-                if input().pressed("back") then
+                local m=V.mouse and V.mouse(p)
+                if (m and m.back) or input().pressed("back") then
                     if from and M.on_duty() then
                         V.open_panel("locker", 0)
                         return true -- the locker took this one's place
@@ -627,7 +656,8 @@ return function(M: any)
                     step = function(_p: any, d: number): boolean
                         r.t += d
                         local I = input()
-                        if r.t > C.REPORT_OPEN_S or (r.t > 0.3 and (I.pressed("accept") or I.pressed("back"))) then
+                        local m=V.mouse and V.mouse(_p)
+                        if r.t > C.REPORT_OPEN_S or (r.t > 0.3 and (I.pressed("accept") or I.pressed("back") or (m and (m.left or m.back)))) then
                             V.report = nil
                             return false
                         end

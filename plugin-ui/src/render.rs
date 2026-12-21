@@ -97,6 +97,16 @@ impl Gfx {
 
     /// White keeps the PNG's own colours; any other colour fills its shape (our icons are white silhouettes).
     fn picture(&mut self, path: &str, at: &[f32; 4], colour: Colour) {
+        // A zoomed dispatch view reuses the single cached chart.
+        let mut source = None;
+        let path = if let Some((base, crop)) = path.split_once('#') {
+            if base != "leonida_patrol/dispatch.png" { return }
+            let values: Vec<f32> = crop.split(',').filter_map(|v| v.parse::<f32>().ok()).collect();
+            let [x,y,w,h] = values[..] else { return };
+            if !(x >= 0. && y >= 0. && w > 0. && h > 0. && x+w <= 2472. && y+h <= 1536.) { return }
+            source = Some(rect(&[x,y,w,h]));
+            base
+        } else { path };
         if !self.pictures.contains_key(path) {
             let file = self.folder.join(path);
             let loaded = load(&self.wic, &self.dc, &file)
@@ -108,7 +118,7 @@ impl Gfx {
         let r = rect(at);
         unsafe {
             if colour[..3].iter().all(|&v| v >= 0.999) {
-                self.dc.DrawBitmap(bitmap, Some(&r), colour[3], D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None);
+                self.dc.DrawBitmap(bitmap, Some(&r), colour[3], D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, source.as_ref().map(|r| r as *const _), None);
             } else {
                 self.brush.SetColor(&d2d(colour));
                 self.dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
@@ -333,7 +343,26 @@ pub fn run() -> Res<()> {
     }
 }
 
+fn pointer_coords(x: i32, y: i32, area: (i32, i32, i32, i32)) -> Option<(i32, i32)> {
+    let (left, top, width, height) = area;
+    let (x, y) = (x - left, y - top);
+    if !(0..width).contains(&x) || !(0..height).contains(&y) {
+        return None;
+    }
+    Some((x * 1080 / height, y * 1080 / height))
+}
+
+#[test]
+fn ultrawide_pointer() {
+    let area = (-3840, 100, 3840, 1080);
+    assert_eq!(pointer_coords(-1920, 640, area), Some((1920, 540)));
+    assert_eq!(pointer_coords(0, 200, area), None);
+    assert_eq!(pointer_coords(200, 400, (0, 0, 3840, 2160)), Some((100, 200)));
+}
+
 fn serve(hwnd: HWND) -> Res<()> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+    let mut last: Option<(i32,i32,u8)> = None;
     let mut gfx: Option<Gfx> = None;
     let mut shown: Option<(Vec<Cmd>, (i32, i32, i32, i32))> = None;
     let (mut frames, mut spent) = (0u32, Duration::ZERO);
@@ -349,6 +378,29 @@ fn serve(hwnd: HWND) -> Res<()> {
             .filter(|(at, _)| at.elapsed() < Duration::from_millis(500))
             .map(|(_, b)| b.clone())
             .and_then(|b| game_area().map(|(game, area)| (game, b, area)));
+        let sample = wanted.as_ref().and_then(|(game, _, area)| unsafe {
+            if GetForegroundWindow() != *game { return None }
+            let mut pos = POINT::default();
+            GetCursorPos(&mut pos).ok()?;
+            let (x, y) = pointer_coords(pos.x, pos.y, *area)?;
+            let left = GetAsyncKeyState(VK_LBUTTON.0 as i32) < 0;
+            let right = GetAsyncKeyState(VK_RBUTTON.0 as i32) < 0;
+            Some((x, y, left as u8 | (right as u8) << 1))
+        });
+        if let Some((x,y,down)) = sample {
+            if let Some((px,py,old)) = last {
+                let pressed = down & !old;
+                if (x,y) != (px,py) || pressed != 0 {
+                    let mut pending = state::lock(&state::POINTER);
+                    if !matches!(*pending, Some((_,_,1..))) {
+                        *pending = Some((x,y,pressed));
+                    }
+                }
+            }
+        } else {
+            *state::lock(&state::POINTER) = None;
+        }
+        last = sample;
         // the z-order changes without the picture changing (the game is clicked, another window comes up)
         let game = wanted.as_ref().map(|w| w.0);
         let wanted = wanted.map(|(_, b, area)| (b, area));
