@@ -118,152 +118,7 @@ do
     end
 end
 
--- The game's list menu (GameUI.menu, the menu over the person) cannot be read back: no native returns the highlighted
--- row. VISE follows the presses itself through the game's menu controls on the script tick (about 15 Hz here), and
--- in game it did not see them: every pick came back as row 1, so "Arrest" ran "Ask for license and ID" (vise.log
--- 2026-12-19, 15 picks in one stop, all row 1). The mod now keeps the row itself: it reads the d-pad, the arrow
--- keys and the left stick (vise.input, with key repeat), and puts the game's highlight on that row on every tick
--- (HUD::_SET_ENTITY_LIST_MENU_HIGHLIGHT, the native VISE's list module uses) once the buttons are quiet. Not while a
--- direction is pressed: the game moves its highlight on that press too, and a set on the same tick moved it two rows
--- (in game 2026-12-19). A press the game saw but the mod did not is undone that way, so the row on screen is the row
--- that runs. The pick itself still comes from VISE.
-do
-    local plain_menu, plain_close, plain_is_open = GameUI.menu, GameUI.close_menu, GameUI.is_menu_open
-    C.LIST_REPEAT_FIRST, C.LIST_REPEAT_NEXT = 0.4, 0.13 -- held direction: first repeat, then every
-    C.LIST_QUIET_S = 0.2 -- no direction held this long: the game's highlight is put on our row (every tick)
-    -- The mouse: on a menu VISE puts the game's highlight on the row under the cursor and turns a left click into A,
-    -- and neither reaches the script, so the row of a click is unknown. It ran our row instead (in game 2026-12-19:
-    -- clicks on "Impound the vehicle" ran "Ask for license and ID" four times). A click is no pick: the list opens
-    -- again on our row with a hint. Within this long of the left button, without Enter, Space, E or pad A.
-    C.LIST_MOUSE_S = 0.4
-    V.sync_list = nil :: any -- the open list: n rows, our row, enabled per row, held / next repeat per direction
-
-    local function held(dir: string): boolean
-        local inp = vise.input
-        local function q(f: any, ...: any): boolean
-            local ok, v = pcall(f, ...)
-            return ok and v == true
-        end
-        if q(inp.pad_is_down, if dir == "up" then "DPAD_UP" else "DPAD_DOWN")
-            or q(inp.is_down, if dir == "up" then "UP" else "DOWN") then
-            return true
-        end
-        local ok, ly = pcall(inp.pad_axis, "LY")
-        return ok and type(ly) == "number" and (if dir == "up" then ly > 0.6 else ly < -0.6)
-    end
-
-    -- every tick, right after GameUI.update: follow the presses, put the game's highlight on our row
-    function V.sync_list_tick(dt: number)
-        local l = V.sync_list
-        if l == nil then
-            return
-        end
-        if not plain_is_open() then
-            V.sync_list = nil
-            return
-        end
-        local function down(f: any, k: any): boolean
-            local ok, v = pcall(f, k)
-            return ok and v == true
-        end
-        local inp = vise.input
-        l.mouse = if down(inp.is_down, 1) then 0 else (l.mouse or math.huge) + dt
-        l.key = if down(inp.is_down, 13) or down(inp.is_down, 32) or down(inp.is_down, 69) or down(inp.pad_is_down, "A")
-            then 0 else (l.key or math.huge) + dt
-        local any = false
-        for _, dir in { "up", "down" } do
-            local t = l.held[dir]
-            if held(dir) then
-                any = true
-                local step = false
-                if t == nil then
-                    l.held[dir], step = 0, true
-                else
-                    t += dt
-                    l.held[dir] = t
-                    if t >= l.next[dir] then
-                        step = true
-                    end
-                end
-                if step then
-                    l.row = (l.row - 1 + (if dir == "up" then -1 else 1)) % l.n + 1 -- the game wraps too
-                    l.next[dir] = (l.held[dir] or 0) + (if t == nil then C.LIST_REPEAT_FIRST else C.LIST_REPEAT_NEXT)
-                end
-            else
-                l.held[dir] = nil
-            end
-        end
-        l.quiet = if any then 0 else (l.quiet or 0) + dt
-        if not any and l.quiet >= C.LIST_QUIET_S then
-            pcall(vise.native.call, "HUD::_SET_ENTITY_LIST_MENU_HIGHLIGHT", "i32->", l.row - 1)
-        end
-    end
-
-    GameUI.menu = function(rows: any, opts: any): (boolean, string?)
-        if type(rows) ~= "table" or type(opts) ~= "table" or type(opts.on_select) ~= "function" then
-            return plain_menu(rows, opts)
-        end
-        local l: any = { n = #rows, row = 1, enabled = {}, held = {}, next = {} }
-        for i, row in rows do
-            l.enabled[i] = not (type(row) == "table" and row.enabled == false)
-        end
-        local wrapped = table.clone(opts)
-        wrapped.on_select = function(vise_row: number, label: any)
-            V.sync_list = nil
-            local i = l.row
-            local ok_m, m = pcall(vise.input.is_down, 1)
-            local clicked = ((ok_m and m == true) or (l.mouse or math.huge) < C.LIST_MOUSE_S)
-                and not ((l.key or math.huge) < C.LIST_MOUSE_S)
-            local r0 = rows[i]
-            vise.log(string.format("leonida_patrol: list menu: pick on row %d (%s), VISE row %d%s", i,
-                tostring(if type(r0) == "table" then r0.text else r0), vise_row, if clicked then ", a mouse click" else ""))
-            if clicked then
-                -- the row under the cursor is unknown: nothing runs, the same list opens again on our row
-                if GameUI.menu(rows, opts) and V.sync_list ~= nil then
-                    V.sync_list.row = i
-                elseif opts.on_cancel ~= nil then
-                    opts.on_cancel()
-                end
-                if V.hint ~= nil then
-                    V.hint("MENU", "The mouse can't pick a row in this menu. Use the arrow keys and Enter.", 6)
-                end
-                return
-            end
-            if not l.enabled[i] then
-                -- a greyed row does nothing: the same list opens again on that row
-                if GameUI.menu(rows, opts) and V.sync_list ~= nil then
-                    V.sync_list.row = i
-                elseif opts.on_cancel ~= nil then
-                    opts.on_cancel()
-                end
-                return
-            end
-            local r = rows[i]
-            opts.on_select(i, if type(r) == "table" then r.text else r)
-        end
-        wrapped.on_cancel = function()
-            V.sync_list = nil
-            if opts.on_cancel ~= nil then
-                opts.on_cancel()
-            end
-        end
-        local ok, err = plain_menu(rows, wrapped)
-        if ok then
-            for _, dir in { "up", "down" } do
-                if held(dir) then
-                    l.held[dir], l.next[dir] = 0, math.huge -- held as it opens: wait for a release
-                end
-            end
-            V.sync_list = l
-        end
-        return ok, err
-    end
-
-    GameUI.close_menu = function()
-        V.sync_list = nil
-        plain_close()
-    end
-end
+require("leonida_patrol_interaction")({ C = C, V = V, GameUI = GameUI })
 
 -- ---------------------------------------------------------------------------
 -- Tuning
@@ -572,7 +427,7 @@ local function hint(title: string, body: string, seconds: number?, prompt: any?)
     end
     return t
 end
-V.hint = hint -- for code above this point (the list menu's mouse hint)
+V.hint = hint
 
 -- ---------------------------------------------------------------------------
 -- Saved state
@@ -1231,6 +1086,7 @@ local function clear_stop(release: boolean)
     end
     V.remove_blip(s.blip)
     V.remove_prompt(s.prompt)
+    V.menu_next = nil
     if V.talk_open then
         if V.stop_page ~= nil then
             V.close_stop_page()
@@ -1561,7 +1417,7 @@ local function open_talk_menu()
         return
     end
     local r = s.record
-    -- { label, action, enabled? }; a list menu has at most 12 rows, so the tests share one row
+    -- Each visible row and its action share one index.
     local actions: { any } = {
         { "Ask for license and ID", function()
             r.checked = true
@@ -1995,6 +1851,7 @@ function V.questions_menu(s: Stop)
     local rows: { any } = table.clone(C.QUESTIONS)
     table.insert(rows, "Back")
     local ok, err = GameUI.menu(rows, {
+        title = "Questions",
         on_select = function(index: number)
             V.talk_open = false
             if stop ~= s then
@@ -2029,10 +1886,9 @@ function V.citation_menu(s: Stop)
     for _, o in C.OFFENSES do
         table.insert(rows, string.format("%s  ($%d)", o.text, o.fine))
     end
-    if #rows < 12 then -- the game's list holds 12 rows; B goes back as well
-        table.insert(rows, "Back")
-    end
+    table.insert(rows, "Back")
     local ok, err = GameUI.menu(rows, {
+        title = "Citations",
         on_select = function(index: number)
             V.talk_open = false
             if stop ~= s then
@@ -4531,7 +4387,7 @@ V.tick_body = function(dt: number)
     end
     MT.lap("keys")
     GameUI.update()
-    V.sync_list_tick(step) -- the list menu's row (see GameUI.menu at the top)
+    V.sync_list_tick() -- dispatch the visible selection after focus has closed
     MT.lap("gameui")
 
     local me = player_ped()
@@ -4587,7 +4443,7 @@ V.tick_body = function(dt: number)
         V.talk_open = false
     end
 
-    if V.menu_next ~= nil and not GameUI.is_menu_open() then
+    if V.menu_next ~= nil and not GameUI.is_menu_open() and not V.ui_busy then
         local open_next = V.menu_next
         V.menu_next = nil
         open_next()

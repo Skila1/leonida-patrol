@@ -454,6 +454,7 @@ return function(M: any)
         local rows: { any } = table.clone(C.FOOT_QUESTIONS)
         table.insert(rows, "Back")
         local ok, err = GameUI.menu(rows, {
+            title = "Questions",
             on_select = function(index: number)
                 V.talk_open = false
                 if M.stop() ~= s then
@@ -494,6 +495,7 @@ return function(M: any)
         end
         table.insert(rows, "Back")
         local ok, err = GameUI.menu(rows, {
+            title = "Citations",
             on_select = function(index: number)
                 V.talk_open = false
                 if M.stop() ~= s then

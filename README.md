@@ -216,7 +216,7 @@ The plugin `plugins/leonida_rs.asi` runs backup, locker room, traffic, partner, 
 
 The bundled inventory plugin `plugins/leonida_native.asi` is newer than the published inventory source. Keep the bundled binary. Build the separate read-only uniform reader `plugins/leonida_outfit.asi` from `plugin-src` with the VISE SDK and the CMake target `leonida_outfit`. If the reader is missing or a uniform is incomplete, the shop keeps the current outfit.
 
-Run `python tests/run_locker.py` with the Luau CLI on PATH for simulated locker tests. Run `cargo test --release` from `plugin-rs` for the Rust tests.
+Run `python tests/run_locker.py` with the Luau CLI on PATH for simulated locker and citizen interaction tests. Run `cargo test --release` from `plugin-rs` for the Rust tests.
 
 ## Credits
 

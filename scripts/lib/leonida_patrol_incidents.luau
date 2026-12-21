@@ -718,10 +718,8 @@ return function(M: any)
             end
         end
         local function add(text: any, f: () -> ())
-            if #rows < 11 then
-                table.insert(rows, text)
-                table.insert(acts, f)
-            end
+            table.insert(rows, text)
+            table.insert(acts, f)
         end
         for _, q in (inc.def.ask[a.who] or {}) do
             local key, text = q[1], q[2]
@@ -800,10 +798,8 @@ return function(M: any)
             end
         end
         local function add(text: any, f: () -> ())
-            if #rows < 11 then
-                table.insert(rows, text)
-                table.insert(acts, f)
-            end
+            table.insert(rows, text)
+            table.insert(acts, f)
         end
         for _, q in (inc.def.ask[inc.cur] or {}) do
             local key, text = q[1], q[2]

@@ -244,7 +244,7 @@ return function(M: any)
         local ok_l, last = call("PLAYER::GET_PLAYERS_LAST_VEHICLE", "->h")
         local best, best_d = nil, C.IMPOUND_PROMPT_M
         for _, car in nearby_vehicles(me) do
-            if car ~= V.my_car and not (ok_l and car == last) then
+            if car ~= V.my_car and not (ok_l and car == last) and driver_of(car) == nil then
                 local d = dist_between(me, car)
                 if d < best_d then
                     local ok_m, model = call("ENTITY::GET_ENTITY_MODEL", "h->u64", car)
@@ -258,6 +258,11 @@ return function(M: any)
     end
 
     function V.update_impound(me: string, dt: number)
+        if V.talk_open or V.menu_next or V.ui_busy or GameUI.is_menu_open() then
+            want = nil
+            if prompt ~= nil then drop_prompt() end
+            return
+        end
         if want ~= nil then
             local car = want
             want = nil
