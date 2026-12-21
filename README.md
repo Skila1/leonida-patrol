@@ -1,291 +1,254 @@
 <p align="center">
-  <img src=".github/banner-skyline.jpg" alt="Leonida Patrol" width="100%">
+  <img src="scripts/leonida_patrol/seal.png" width="88" alt="Leonida Patrol seal">
 </p>
 
-**Leonida Patrol** makes you a patrol officer in GTA VI. You pick your own
-stations, the radio crackles with calls, your officer answers in real Florida
-Highway Patrol 10-codes, and every stop ends with a call you have to get right:
-ticket, arrest or let them go. Get it wrong and it costs you.
+# Leonida Patrol
 
-|  |  |
-| :--- | :--- |
-| **Game** | GTA VI 1.0.2.1, PC |
-| **Needs** | [VISE](https://github.com/letilav0/VISE) 0.8.0 or newer The launcher adds it if it is missing |
-| **Version** | 1.1.12, see the [changelog](CHANGELOG.md) |
-| **State** | 1.1.12. Some parts are still untested, see [Not played through yet](#not-played-through-yet) |
-| **License** | Code GPL-3.0, ElevenLabs voices and CC BY-NC-SA 4.0 officer clips ([details](#credits)) |
-| **Fluxer**  | https://fluxer.gg/EOMffVjq |
-| **Discord** | https://discord.com/invite/xcCzTQHZQw
-| **Buy me a Coffe** | https://buymeacoffee.com/zockernext |
+**[Download Skila1's fork](https://github.com/Skila1/leonida-patrol/archive/refs/heads/main.zip)** · [Installation](#installation) · [Controls](#controls) · [Patrol career](#patrol-career) · [Dispatch HQ](#dispatch-hq) · [Changelog](CHANGELOG.md)
 
-## A shift in Leonida
+Work a patrol shift in GTA VI, take command of a scene or manage a dispatch desk. On the road, you can stop a car, interview each occupant, seat two prisoners and return for evidence. At headquarters, you can assign units to calls and follow their progress over the radio.
 
-1. **Clock in.** Drive to one of your stations and use the **GO ON DUTY** prompt.
-   You keep your own clothes (change in the locker room's Uniform shop) and get full health, armour and a fresh
-   magazine. Police cars around you unlock, and the cops leave you alone.
-2. **Wait for the radio.** Every 45 to 110 seconds dispatch puts out a call:
-   a traffic violation, a stolen car, a drunk driver, a wanted fugitive or a
-   pursuit already running. Take it and your officer answers *"10-51, en route"*.
-3. **Light them up.** Find the red marker and pull the car over, or stop any car
-   in front of you on your own. Your officer reads the tag over the radio in
-   NATO phonetics and dispatch comes back with what it found.
-4. **Work the stop.** Walk up to the window and talk. Check the papers, ask
-   questions, run a breath test, search the car. The license and the
-   registration show up as cards on screen.
-5. **Decide.** A ticket backed by something you actually checked pays well.
-   Ticketing or cuffing someone who did nothing costs XP.
-6. **Bring them in.** Some drivers floor it. Ram them or box them in. A cuffed
-   suspect climbs into your back seat. At the station they get out and you walk
-   them to the door to book them. Or call prisoner transport for less XP.
+This fork started from [version 1.1.12 at the original fork point](https://github.com/Skila1/leonida-patrol/commit/35f6d7edfb329198d2c6ef74563c46b734049f0c). It includes the four merged contributions for patrol actions, impounding, interactive incidents and speech, plus the changes described below. This guide follows the code and default tuning on **Skila1/leonida-patrol main**.
 
-## Getting started
+| Requirement | Supported setup |
+| --- | --- |
+| Game | GTA VI for PC, build 1.0.2.1 |
+| Runtime | [VISE](https://github.com/letilav0/VISE) 0.8.0 or newer with its UI kit |
+| Input | Controller, keyboard and mouse |
+| Progress | Local save for patrol and dispatch careers |
 
-**Install this fork.** Close the game, download and extract [the main branch](https://github.com/Skila1/leonida-patrol/archive/refs/heads/main.zip), then merge both the `plugins` and `scripts` folders into your VISE runner directory. Keep your existing VISE libraries and saved data. On Windows with VISE installed, you can also run `.\installer\install.ps1 -Target "D:\Game"` from PowerShell, substituting the path to your runner. Restart the game after changing plugins.
+## Installation
 
-**Body armour.** Locker purchases refill protection without changing your appearance. Use **Uniform shop → Vest** for a visible vest. **Reapply uniform** rebuilds your current selection for free if an older version left clothes missing.
+1. Close the game. Find the runner folder that contains `vise_core.dll` and `vise.ini`. For VODKA this is typically `%LOCALAPPDATA%\VODKA`.
+2. Download and extract [this fork's main branch](https://github.com/Skila1/leonida-patrol/archive/refs/heads/main.zip). Open PowerShell in the extracted folder.
+3. Run the installer below. Substitute your runner directory if you use a different location.
 
-**Launcher builds.** Use a launcher built from this fork for the changes below. The original author's launcher downloads the original mod.
-On install it downloads the mod files of its version from this repository into that folder (internet needed the first
-time; every file is checked, and files that are already there are not downloaded again). It does everything:
-it looks for your game runner (LarpCity, VODKA) and VISE, **installs or updates VISE to its newest release**
-(downloaded from the VISE repository and checked against its checksums; without a connection the VISE 0.8.0 inside the launcher is used), copies the mod into the `scripts` folder, installs four plugins,
-`leonida_native.asi` (inventory), `leonida_outfit.asi` (uniform checks), `leonida_rs.asi` (backup, locker room, traffic, radio voice and more) and `leonida_ui.asi` (sharper menus; restart the game once) and sets three values in `vise.ini`:
-`enable_overlay = true`, `max_source_bytes = 262144` and `tick_hz = 144` (VISE's default of 60 made the on-screen
-display flicker on some runners). Your old `vise.ini` is kept as `vise.ini.leonida-backup`, and your saved progress is never touched.
-If something does not work, press **SHOW vise.log** in the launcher and send that file with your report.
-
-The launcher also has a **Settings** page (switch features on or off) and a **Controls** page where you pick your own keyboard keys. Close the game first, save, and the changes apply at the next game start. Controller buttons are fixed.
-
+```powershell
+.\installer\install.ps1 -Target "$env:LOCALAPPDATA\VODKA"
 ```
-LeonidaPatrolLauncher.exe                      find VISE and install
-LeonidaPatrolLauncher.exe -Target "D:\Game"    install into that folder
-LeonidaPatrolLauncher.exe -Uninstall           remove the mod, keep your saved data
-```
+
+The installer copies the scripts, assets and four plugins. It enables the overlay and sets the source limit to at least 262144 bytes and the tick rate to at least 144 Hz. Restart the game after updating any `.asi` file.
 
 <details>
-<summary>Installing by hand</summary>
+<summary>Manual installation, updates and removal</summary>
 
-Install VISE 0.8.0 or newer (`Install-VISE.cmd` from the VISE Runner Bundle), set the three `vise.ini` values above, then copy this repo's `scripts` and `plugins` folders next
-to your runner `.exe`:
+Merge the repository's `scripts` and `plugins` folders into the runner folder. Keep the VISE libraries and your existing `scripts\.data` directory. Check these values under `[vise]` in `vise.ini`.
 
-```
-scripts\
-├── leonida_patrol.luau      the script VISE loads
-├── lib\
-│   └── leonida_patrol_*.luau  parts of the mod (HUD, lights, partner, ...)
-└── leonida_patrol\
-    ├── police_station.png   station icons
-    ├── sheriff_station.png
-    └── voice\               radio clips (.opus)
+```ini
+enable_overlay = true
+max_source_bytes = 262144
+tick_hz = 144
 ```
 
-Start the game and look for `leonida_patrol: loaded` in `vise.log`.
+Back up `scripts\.data\leonida_patrol.json` before changing installations. To remove the mod while keeping your save, close the game and run the following from the extracted repository.
+
+```powershell
+.\installer\install.ps1 -Target "$env:LOCALAPPDATA\VODKA" -Uninstall
+```
+
 </details>
 
-**Your first station.** Five are built in, each with a patrol car shop next to it: Key Lento Police Department, Southwind National Coast Guard, Watson Bay Police Department, Mariana County Sheriff's Department and Hamlet Police Department. For more,
-drive to a police station or sheriff's office, open **F4** → **Extensions &
-Custom Menus** → **Leonida Patrol: Places** and pick **Add police station here** or
-**Add sheriff's department here**. Up to 32 stations are kept.
+## First shift
 
-## First steps
+1. **Clock in** at Key Lento PD, Watson Bay PD, Hamlet PD, Mariana County Sheriff's Department or Southwind National Coast Guard. Use the station prompt or the duty shortcut. A fresh save starts with **$750 in duty pay**.
+2. **Open the locker room** at the station. Choose a uniform, equip your duty weapons and select **Patrol car shop** to set a route to the motor pool. Parked police cars may be locked.
+3. **Choose a car.** Use LB and RB to browse, A to buy or customize, X to take an owned vehicle and B to leave. Depending on the model, you can change the paint, livery, lighting, push bar and cage.
+4. **Start patrol.** Accept a radio call or pull over a vehicle yourself. Follow the yellow route to a call and look for the red subject marker. Walk up to the driver's window and press D-pad Left again.
+5. **End your shift** at a station to review your activity, pay, XP and reputation. For a guided introduction, open **F4 → Extensions & Custom Menus → Leonida Patrol → Introduction**.
 
-Do this once, in this order:
+## Controls
 
-1. **Go on duty.** Drive to the Key Lento Police Department (or a station you
-   added) and use the **GO ON DUTY** prompt. You get health, armour
-   and ammo, and $500 duty pay to start with.
-2. **Open the locker room.** On duty, the same prompt at the station now reads
-   **LOCKER ROOM**. It sells armour, a first aid kit and ammo, and holds the
-   car options below.
-3. **Buy a patrol car.** Police cars stay locked; yours comes from the patrol
-   car shop next to the station (locker room → **Patrol car
-   shop**). **LB / RB** switch the model, **A** buys it and opens its equipment:
-   light bar, livery, push bar, cage and paint. **X** takes the car, **B** leaves.
-   The first model in the list is the Stanier ($500); better models cost more and need a higher rank.
-   To change the car you drive, park it near the shop and open the shop again.
-4. **Bring the car to you.** Lost it or parked far away? Locker room →
-   **Bring my car**. **Repair patrol car** costs $100.
-5. **Get in and take a call.** Dispatch offers a call every minute or so:
-   **D-pad Right** takes it. No call yet? Pull over any car in front of you
-   with **D-pad Left**.
-6. **Earn money.** Duty pay grows with your XP (about $1.50 per XP). Good
-   stops, backed tickets and arrests pay; wrongful ones cost you. At a gas
-   station your patrol car can be refilled for $25.
-
-If the locker room or the shop is empty, make sure you are on duty. The mod
-learns police models and their equipment from patrol cars it has seen, so give
-it a moment near parked ones.
-
-## Buttons
-
-Keyboard keys shown are the defaults; change them in the launcher (Controls page).
-
-| Controller | Keyboard | Does |
-| :--- | :--- | :--- |
-| LB + D-pad Down | Alt+P | Go on or off duty (at a station) |
-| D-pad Right | Alt+Y | Take the call dispatch is offering |
-| D-pad Left | Alt+R | Pull over the call's car, or the car in front of you |
-| Hold D-pad Up | Alt+B | Request backup |
-| LB + D-pad Left | Alt+X | End the current call |
-| RB + D-pad Right | Alt+T | Call prisoner transport |
-| RB + D-pad Left | Alt+D | Open CAD while in a vehicle |
-| RB + D-pad Down | G (game key) | Siren: the game's own siren key |
-| L3 in a police car (once / twice quickly) | – | The game's light bar button: lights only or off / lights and siren |
-| RB + D-pad Up | Q | Light bar on / off; Shift+Q (tap) = next light pattern |
-| X (while aiming a gun at someone) | Alt+G | Shout a command: hands up, step out, don't move |
-| RB + D-pad Left, then F4 menu | Alt+H | Show or hide the HUD |
-| Tap L3 (horn) in a vehicle | Alt+O | Open or close the Hamlet PD gate while on duty within 30 m. Outside that area L3 retains its lights controls. |
-
-The HUD always shows the next step and the button for it, so you don't have to
-learn this table.
-
-## Officer orders and supervisor calls
-
-On duty, press D-pad Left or Alt+R within 4.5 m of an officer on foot. For a stopped patrol car, get within 7 m and slow to a stop. Choose **What's going on?** to get a briefing without closing the menu. Ambient patrols can only report what the mod can observe.
-
-Senior Officers can ask an available officer to step out, hold position, follow, watch a suspect or go on solo patrol. Temporary orders expire after a minute. An officer already assigned to an emergency or a backup call has a smaller set of options.
-
-At Sergeant or above, a unit may request a supervisor for a shoplifting report, trespass, vehicle break-in or bar fight. Accept with D-pad Right, follow the route and meet the officer at the white marker. **Assist with the investigation** has the officer cover the subject. **Take over the call** lets you lead independently. **Have the unit handle it** leaves the case with the unit. If the officer cannot spawn, the radio gives you the briefing and the call proceeds.
-
-## Automatic backup
-
-While on duty, an NPC actively fighting you triggers a radio alert and an automatic response. This works outside traffic stops and during calls. Active combat is checked again when the script reloads. A continuing fight uses one response group.
-
-| Patrol rank | Response |
-| --- | --- |
-| Below Senior Officer | Three patrol cars with officers |
-| Senior Officer and above | Five patrol cars, an armored SWAT team in a Police Riot and a Police Maverick with a pilot and rifle gunner |
-
-Patrol cars and the SWAT truck drive in from nearby clear spaces. Their crews get out to fight. Air support moves into a hover over the incident. Look for backup markers on the map. Terrain, streaming and engine limits can delay the ten-second response target. The log distinguishes spawning, deployment and visibility.
-
-Responders are protected from the player’s group. When that setting is unavailable, they receive the same invulnerability as manual backup officers. You can leave them fighting at the original scene. They clear after you spend more than 20 consecutive seconds over 300 metres from that scene. Coming back within 300 metres resets the timer. Going off duty clears the response immediately. A vehicle you are using is released to the game instead of being deleted under you.
-
-## Stops and custody
-
-While on duty, press D-pad Left or Alt+R near a pedestrian to give a move-along order. A refusal gives grounds for arrest in the mod. The same button talks to a stopped driver. Drivers aim for the roadside and can stop in place when no parking point is available.
-
-After an arrest, approach your squad car and select **Seat prisoner**. There are two rear custody seats. Walk back to the stopped car and use **Stopped vehicle** to contact passengers individually. Once the car is empty, approach each door or compartment to search. From Senior Officer onward, choose **Search entire vehicle** from any side. Consent and probable cause rules still apply. Stay within 160 m until finished. Towing ends access. A truck normally approaches from the side or behind you. The 5–10 second ETA depends on traffic and a clear approach. The truck can stop within 16 m on any side at road level. The towed car attaches level behind it.
-
-## CAD and dispatch
-
-Open **CAD terminal** at a station locker or press RB + D-pad Left in a vehicle. The patrol terminal shows your current shift, the nearest station, stops, prisoners, reports and Internal Affairs cases. Select the nearest station to set a route.
-
-Use Left/Right for tabs, Up/Down for rows, A to act and B to go back. In Dispatch HQ, X sets a route and Y zooms. Keyboard equivalents are the arrows, Enter, Backspace, Space and F.
-
-With the updated `leonida_ui.asi`, click a tab or row to select it. Click the highlighted row again or use the action button to confirm. Right-click goes back. In Dispatch HQ, click an incident marker to select the call. Click the map background to change scale. Restart the game after updating the plugin.
-
-At **Senior Officer** (1,250 patrol XP with the shipped tuning), talk to a nearby officer to assign solo patrol. Calling transport assigns a junior officer when available. Missing intake records open an Internal Affairs case. Check GPS, review the camera, interview the officer and choose whether to authorize arrest. Every third corruption arrest advances one patrol rank, up to the limit.
-
-Choose **Dispatch HQ** from a police or sheriff station locker while on duty and between calls. Assign available units to 911 calls, reports and anonymous tips. Select a unit on the **Unit board** to send it on patrol or recall it. Dispatch sends the order, the unit acknowledges it and reports arrival. The **Radio log** retains the latest 24 transmissions. Voice playback follows your radio settings and available clips. Completed incident reports go to patrol CAD. Assigned units can finish their work after you leave.
-
-| Dispatch XP | Role | Units |
+| Action | Controller | Keyboard |
 | --- | --- | --- |
-| 0 | Call taker | 3 |
-| 100 | Dispatcher | 5 |
-| 300 | Senior dispatcher | 7 |
-| 650 | Dispatch supervisor | 9 |
+| Go on or off duty at a station | LB + D-pad Down | Alt+P |
+| Accept a call or supervisor request | D-pad Right | Alt+Y |
+| Pull over, talk or interact | D-pad Left | Alt+R |
+| End a stop or cancel a call | LB + D-pad Left | Alt+X |
+| Request backup or services | Hold D-pad Up | Alt+B |
+| Request prisoner transport | RB + D-pad Right | Alt+T |
+| Open patrol CAD in a vehicle | RB + D-pad Left | Alt+D |
+| Toggle emergency lights | RB + D-pad Up or tap L3 | Q |
+| Toggle siren | RB + D-pad Down or double-tap L3 | G or tap Alt |
+| Cycle light pattern | — | Shift+Q |
+| Open or close Hamlet PD gate | Tap L3 in a vehicle within 30 m | Alt+O |
+| Give a command while aiming | X | Alt+G |
+| Toggle patrol HUD | F4 settings | Alt+H |
 
-Bank robberies and terrorist attacks require two units. Supervisors can select National Guard support in place of one unit. One local lead is always required.
+At the Hamlet gate, the horn shortcut takes priority over the usual L3 light controls. Use RB + D-pad Up or Down there for lights and siren.
 
-Dispatch simulates responders, incidents, Guard support and Internal Affairs decisions. The dispatch map plots world coordinates over an original illustrated chart. Streets and shorelines are approximate. Incident blips appear on the game map while the console is open. Following a dispatch waypoint takes you to the location without spawning a patrol callout.
+**Menus.** Use the D-pad or left stick to navigate, A to select and B to go back. Keyboard equivalents are the arrow keys, Enter and Backspace. In supported menus, left-click a row or button and right-click to go back. In CAD and Dispatch HQ, click once to select a row, then click it again or use the action button to confirm.
 
-## On the radio
+Menus keep their place when you return. Questions, checks, tests, frisks and citations can stay open while you work. Status labels show what you have already done. Long lists scroll, and the fallback menu splits them across pages. The mod suppresses gameplay actions and patrol shortcuts while navigating and releases them after the closing frame.
 
-Everything people say is spoken, not only shown: dispatch, the other units, your partner, your officer
-(a different voice as Jason and as Lucia) and the drivers and people you talk to. Radio traffic has a
-radio filter with squelch; people in front of you sound like they stand outside on the street. When you
-ask a question your officer says it and the person answers in their own voice. Drivers and people on
-foot get one of several voices (male or female, by their name), so a stop does not sound like the last one.
+## Traffic and citizen encounters
 
-| When | Your officer says | Dispatch says |
-| :--- | :--- | :--- |
-| You clock in / out | 10-8 / 10-7 | Copy |
-| You take a call | 10-51, en route | |
-| You light someone up | 10-50, area, tag in NATO phonetics | Result of the tag check |
-| They run | 10-31 | All units |
-| You make an arrest | 10-15, one in custody | Copy |
-| The stop is over | 10-98 | Copy |
+**Traffic stops.** The radar tracks vehicles ahead. Watch for traffic events, stolen cars, expired registrations, suspected impairment, reckless driving and pursuits. Drivers may comply, stall, flee or fight. They aim for the roadside, but a missing shoulder or a stop short of the planned spot no longer cancels the encounter.
 
-Calls use the state's signal codes: signal 1 for a drunk driver, 10 for a stolen
-car, 99 for a hit. Turn the voices off in the F4 menu: **Leonida Patrol: Settings** →
-**Dispatch voice**.
+**Checks and evidence.** Ask for ID, run the plate and compare the document cards with the driver's answers. Check for warrants, insurance and registration problems. Use breath and drug tests, walk-and-turn, one-leg stand and eye checks. A vehicle inspection can reveal equipment violations.
 
-## At the driver's window
+**Pedestrians.** Approach a civilian on foot and choose **Move along**. There is a 20% chance of refusal, which gives grounds for arrest under the mod's rules. You can also let the person go. During other encounters, use the available commands to ask someone to raise their hands, step out or stay put.
 
-- **License and ID:** the license card: name, address, date of birth, status,
-  warrants and priors.
-- **Run the plate:** the registration card: owner, registration, insurance,
-  reported stolen.
-- **Questions:** five of them. Nervous and drunk drivers give themselves away.
-- **Breath test:** blood alcohol against the 0.08 % limit.
-- **Order out, frisk, search the car:** for what they carry and what's in the car.
-- **Citations** can be issued before or after cuffing. For someone already in custody, choose **Cite** at the stopped car or beside your squad car before transport or booking. Each applicable offence earns XP and duty pay once. Check documents and run tests before issuing unchecked charges. A ticket does not clear grounds for arrest.
-- **Arrest** or **let them go**.
+### Arrest, citations and vehicle searches
 
-## Your career
+1. **Cuff the subject.** A resisting subject may break free. The arrest animation positions the subject in front of you, facing away. Cuffing leaves the encounter open for questioning, a frisk, follow or wait orders, citations and uncuffing.
+2. **Write applicable tickets.** The list marks charges as **Valid**, **Unchecked**, **N/A** or **Issued**. A supported ticket earns more than an unchecked one. Each offence pays once. A ticket leaves any grounds for arrest in effect.
+3. **Take custody.** Approach the squad car and choose **Seat prisoner**, or get in to start boarding. Two rear seats are available for prisoners. Before transport or booking, you can still choose **Cite** beside the squad car or at the retained vehicle.
+4. **Return to the stopped vehicle.** Contact each remaining passenger separately. Once the vehicle is empty, search the driver side, passenger side, rear seats and trunk. **Senior Officer** unlocks **Search entire vehicle** from any side. Stay within 160 m until finished. Evidence found after seating the driver can still update the case.
+5. **Arrange booking.** Escort prisoners to the station entrance for full booking XP or request transport for a smaller reward. Senior Officers can delegate booking to an available junior officer.
 
-Open **CAD terminal → Current shift → Next rank** to see the remaining XP, reward amounts and estimated number of tickets or arrests. The rows are alternatives. Your actual progress includes bonuses and penalties.
+**Search authority.** With the consent setting enabled, ask for consent or establish probable cause. Evidence from an unauthorized search can be rejected in court and the search can cost XP and reputation. The Senior Officer shortcut keeps these checks.
 
-You start as a Cadet and work up to Captain. Arrests, citations and won pursuits
-count, and so does being right. Stations, XP and stats are saved in
-`scripts\.data\leonida_patrol.json`.
+**Impounding.** Use the stop menu or the nearby vehicle's impound prompt. Document a reason such as an arrest, a stolen vehicle, invalid documents, unsafe equipment or evidence from a lawful search. Oversized vehicles are excluded. A failed tow can be retried without a payout. The truck can approach from any side and attach the car level behind it. The 5–10 second arrival target depends on clearance, traffic and model loading.
 
-Stations show a blue shield (police) or a gold star (sheriff) above the building
-from 6 m to 100 m away, and a marker on the map named after the nearest police
-impound, for example "Key Lento Police Department".
+## Calls and investigations
 
-## Not played through yet
+The patrol catalog contains **35 call types**. Dispatch normally waits 45–110 seconds between offers when you are available. You have 20 seconds to accept. Rank, reputation, time of day and recent calls affect the selection.
 
-These parts are built but haven't been tested in the game. Expect bugs:
+| Call group | Examples |
+| --- | --- |
+| Traffic | Suspended licence, stolen vehicle, hit and run, street racing, wrong-way driver, accident |
+| Pursuits and emergencies | Wanted fugitive, armed robbery suspect, shots fired, pursuit in progress |
+| Foot patrol | Shoplifting, public intoxication, suspicious person, drug activity, trespassing |
+| Interactive incidents | Domestic disturbance, bar fight, detained shoplifter, loud party, refusal to leave, vehicle break-in |
+| Other interactive incidents | Robbery in progress, welfare check, missing person, hit-and-run witness, road-rage victim, abandoned vehicle |
 
-- the driving AI: drivers pulling over to the kerb, or fleeing
-- "Order out of the vehicle"
-- the light bar staying on after you get out
-- the license and registration cards (the HUD itself works)
-- prisoners getting out at the station and being walked to the door
-- the patrol partner, and officers ignoring your drawn gun
-- suspect behaviour (running at the lights, flooring it at the stop, ignoring you
-  until the siren) and the use-of-force penalty
-- calls across the map, and a running stop surviving a mod update
-- calls on foot (shoplifting, drunk person, disturbance, suspicious person)
-- the locker room and its patrol car
-- the weapon store, the patrol car shop and the uniform with your own face
-- the new patrol computer (top right), the message cards and the introduction
+Use **About the call** to compare witness accounts, separate people, examine evidence and choose who to detain. You can arrange medical help, return a missing person or have a vehicle removed. Outcomes vary between calls. Case notes and court reviews explain which decisions and evidence held up.
 
-## Limits
+Radio traffic includes area names, phonetic plate readouts, ten-codes, pursuit updates and officer distress calls. Questions and replies use character and civilian voice clips. Text remains available when a phrase has no matching audio.
 
-- Suspects are real drivers from the traffic around you. With no traffic nearby,
-  dispatch reports the suspect lost.
-- The driving AI uses commands that aren't verified for game build 1.0.2.1.
-  Each group switches itself off after its first error (`driving ai '...' off`
-  in `vise.log`).
-- Weapons are bought once in the weapon store and handed out at the start of every shift (the small plugin `leonida_native.asi` hands them out). The taser (Coil Shocker) has its own slot there.
-- The game gives no plate text or zone names, so tags are made up per stop and
-  areas come from a list of named places.
+## Working with other officers
 
-## The plugins
+**Approach a patrol.** Press D-pad Left within 4.5 m of an officer on foot or within 7 m of an officer in a stopped vehicle. If you are driving, stop first. Choose **What's going on?** for a briefing. The mod checks whether a nearby officer is targeting you and clears that hostility while you are on duty. Ambient officers can report only what the mod can observe.
 
-The plugin `plugins/leonida_ui.asi` draws the locker room, uniform shop, backup menu, weapon store and weapon mods in its own window, so they look sharper. Its source is in [`plugin-ui`](plugin-ui). Without it the game draws them.
+**Partners and orders.** Ask an available officer to ride with you, wait, rejoin you or end the partnership. From Senior Officer, you can direct an available officer to step out, hold position, follow, watch a suspect or patrol independently. Temporary orders expire after a minute. You can request traffic control at a stopped car or release a backup unit. Officers already on assignments have fewer options.
 
-The plugin `plugins/leonida_rs.asi` runs backup, locker room, traffic, partner, car parts, teleport and the radio voice. Its source is in [`plugin-rs`](plugin-rs).
+**Supervisor requests.** From Sergeant, officers may request assistance with a detained shoplifter, trespass, a vehicle break-in or a bar fight. Accept with D-pad Right, follow the route and meet the officer at the white marker. If the officer cannot spawn, dispatch provides the briefing over the radio.
 
-The bundled inventory plugin `plugins/leonida_native.asi` is newer than the published inventory source. Keep the bundled binary. Build the separate read-only uniform reader `plugins/leonida_outfit.asi` from `plugin-src` with the VISE SDK and the CMake target `leonida_outfit`. If the reader is missing or a uniform is incomplete, the shop keeps the current outfit.
+| Your choice | What happens |
+| --- | --- |
+| Assist with the investigation | The officer watches the suspect while you investigate. |
+| Take over the call | You lead the incident and can issue your own orders. |
+| Have the unit handle it | The requesting unit keeps the call and you return to patrol. |
 
-Run `python tests/run_locker.py` with the Luau CLI on PATH for simulated locker and citizen interaction tests. Run `cargo test --release` from `plugin-rs` for the Rust tests.
+### Backup and emergency services
 
-## Credits
+Hold **D-pad Up** to request police backup, pursuit units, lane protection, an ambulance or a tow. You can also receive officer-down calls and respond to another unit's distress signal.
 
-- Code: [GPL-3.0](LICENSE).
-- Retained officer distress lines (`voice\j_od_1.opus` through `j_od_5.opus`) use the Piper voice
-  [en_US-ryan-high](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ryan/high),
-  trained on RyanSpeech, **CC BY-NC-SA 4.0**. No commercial use.
-- New voice clips (`voice\` and `voice\sp\`): **AI-generated speech made with [ElevenLabs](https://elevenlabs.io)**
-  text to speech, using stock voices from the ElevenLabs voice library. They are not clones of real people and
-  not the voices of the game's characters or actors. Generated on a paid ElevenLabs plan, whose terms allow
-  using the output commercially; not part of the GPL license. `lib/leonida_patrol_speech.luau` (which phrase is
-  which clip) is generated from the texts in the scripts.
-- 10-codes: the Florida Highway Patrol list on RadioReference.
-- Built on [VISE](https://github.com/letilav0/VISE) and its UI kit.
-- `plugins/leonida_native.asi` (source in [`plugin-src`](plugin-src), built with the VISE C++ SDK): the weapon hand-out and outfit code are ported from vise-menu (MIT) by the VISE authors.
+An NPC attacking you while you are on duty triggers automatic backup, including during an existing call. The mod checks for ongoing combat after a script reload. Repeated hits during one fight share the same response.
 
-portwatch-verify-pobstipir2s7
+| Patrol rank | Automatic response |
+| --- | --- |
+| Cadet through Officer III | Three patrol cars and their officers |
+| Senior Officer and above | Five patrol cars, a Police Riot with two SWAT officers and a Police Maverick with a pilot and rifle gunner |
+
+Responders have map markers. They drive in, dismount and engage attackers while the helicopter moves into a hover. The mod protects responders from damage by the player's group. If the runner lacks group-specific protection, it uses full invulnerability for those units.
+
+You can leave the officers fighting at the scene. The response clears after **more than 20 consecutive seconds beyond 300 m** from the original incident. Returning within 300 m resets the timer. Going off duty clears the response. The mod leaves a vehicle you are occupying in place.
+
+Ten seconds is the deployment target. Terrain, streaming and engine limits can reduce the number of units that arrive. The log records spawns, deployment and a visibility check separately.
+
+## Patrol career
+
+The default ranks come from the [shipped tuning](scripts/lib/leonida_patrol_tuning.luau). Custom settings can change the thresholds, prices and rewards.
+
+| Rank | Patrol XP | Rank | Patrol XP |
+| --- | ---: | --- | ---: |
+| Cadet | 0 | Corporal | 2,500 |
+| Officer I | 250 | Sergeant | 3,750 |
+| Officer II | 500 | Lieutenant | 5,000 |
+| Officer III | 750 | Captain | 8,000 |
+| Senior Officer | 1,250 | | |
+
+You earn duty pay alongside XP. The default rate is $1.50 per positive XP. A ticket backed by a check earns 50 XP, a lawful arrest earns 100 XP and personal booking adds 80 XP. Prisoner transport adds 40 XP. The fine printed on a ticket is the driver's charge.
+
+Three shift goals offer bonus XP. Complaints, wrongful arrests, contested tickets, unlawful searches and unjustified force can cost XP and reputation. Low reputation restricts serious calls and can lead to suspension.
+
+### Patrol CAD
+
+Use **RB + D-pad Left** in a vehicle or **Locker room → CAD terminal** on duty.
+
+- **Current shift** shows officer status, nearby station routing, active stop details and prisoners. **Next rank** shows remaining XP and estimates how many tickets, arrests or bookings would earn it. Each row is an alternative way to reach the threshold.
+- **Reports** contains patrol records and completed dispatch outcomes.
+- **Internal affairs** handles missing prisoner intakes. A delegated pickup has a 4% chance of a payoff. Audit GPS and intake records, review body-camera evidence and interview the officer. You can authorize an arrest or dismiss the case and reinstate the officer. Every third corruption arrest promotes you one patrol rank up to Captain.
+
+![Patrol CAD showing example XP and interaction estimates for promotion to Corporal](.github/patrol-cad.png)
+
+## Dispatch HQ
+
+Finish your active call, go on duty at a police or sheriff station and open **Locker room → Dispatch HQ** on foot. Dispatch has its own career and three work areas.
+
+1. **Call queue.** Review 911 calls, reports and anonymous tips. Select a call to see its location, priority, details and staffing needs. Choose **Assign** and select an available unit.
+2. **Unit board.** Track officers on patrol, en route, on scene or unavailable. Assign a free unit to patrol or recall a responder. Units already assigned can finish work after you leave HQ.
+3. **Radio log.** Review the last 24 transmissions, including orders, acknowledgments and arrivals. Voice playback depends on your settings and available clips.
+
+![Dispatch HQ showing the incident queue, map, unit positions and radio acknowledgment](.github/dispatch-hq.png)
+
+| Dispatch rank | Dispatch XP | Units |
+| --- | ---: | ---: |
+| Call taker | 0 | 3 |
+| Dispatcher | 100 | 5 |
+| Senior dispatcher | 300 | 7 |
+| Dispatch supervisor | 650 | 9 |
+
+Bank robberies and terrorist attacks need two units. Dispatch supervisors can enlist the **National Guard** in place of one, with a local unit still required to lead.
+
+Use **X** or Space to set a waypoint and **Y** or F to zoom. With the updated overlay, click a marker to select a call or click the map background to zoom. The illustrated chart uses the mod's location catalog. Roads and shorelines are approximate. The console also places incident markers on the game map while open.
+
+Dispatch simulates the roster, incidents, Guard support and Internal Affairs decisions. Driving to a dispatch marker does not spawn a playable patrol call. To join an officer in person, accept a supervisor request during patrol.
+
+## Locker room and equipment
+
+- **Uniforms.** Choose a department and adjust individual clothing slots. Save your current look for the session or switch back to the standard uniform. **Reapply uniform** rebuilds your selection for free. The shop waits for a complete outfit before applying it.
+- **Supplies.** Buy first aid, ammo, armour or a full restock. Armour refills leave your clothing alone. Change the visible vest under **Uniform shop → Vest**. A standalone armour refill costs nothing when protection is full.
+- **Weapons.** Buy unlocked weapons once, choose what to carry and modify supported weapons by slot. The taser has its own slot. Your selected loadout is issued at the start of a shift.
+- **Vehicles.** Retrieve an owned car with **Bring my car**, repair and wash it for $100 or refuel for $25. Traffic can move aside for emergency lights. Light and siren jobs stop when you change vehicles.
+
+## Settings and troubleshooting
+
+Open **F4 → Extensions & Custom Menus**.
+
+| Page | Options |
+| --- | --- |
+| Leonida Patrol | Duty, call requests, stops, backup, transport, partner dismissal, radio, controls and introduction |
+| Settings | Dispatch voice and chatter, HUD, station markers, suspect spawning, consent, sobriety tests, inspection, resistance, impounds, goals, animal filtering and uniform preferences |
+| Call types | Enable or disable individual patrol calls |
+| Places | Save locations, teleport, relocate the patrol car shop and manage up to 32 stations |
+| XP and money | Adjust patrol XP and duty pay |
+| Test calls and Test tools | Optional pages enabled under Settings |
+
+**Experimental officer mode can crash the game.** Avoid saving while playing as a borrowed officer.
+
+If menus or controls misbehave, restart after updating all four plugins. The mod checks driver and vehicle handles before reissuing traffic commands. It caches unchanged menu frames and falls back to the game renderer if the overlay rejects a frame. Mouse input and chart cropping require the updated native overlay. If the uniform reader is missing or returns incomplete data, the shop keeps the current outfit.
+
+| Plugin | Purpose |
+| --- | --- |
+| `leonida_native.asi` | Inventory, weapon handout and spawn support |
+| `leonida_outfit.asi` | Read-only outfit validation |
+| `leonida_rs.asi` | Backup, traffic, equipment, radio playback and other game services |
+| `leonida_ui.asi` | Native menu rendering, map images and mouse input |
+
+Check `vise.log` in the runner folder for `leonida_patrol`, `rapid response`, `leonida_ui` and `leonida_rs`. Include the relevant lines, game build, current rank and input device when [reporting an issue](https://github.com/Skila1/leonida-patrol/issues).
+
+<details>
+<summary>Development and regression tests</summary>
+
+The [main Luau script](scripts/leonida_patrol.luau) loads the [gameplay modules](scripts/lib). The Rust services and UI live in [plugin-rs](plugin-rs) and [plugin-ui](plugin-ui). The bundled inventory plugin is newer than the published C++ inventory source. Keep the bundled binary when building the separate `leonida_outfit` CMake target from [plugin-src](plugin-src) with the VISE SDK.
+
+Run these from the repository root with Python, the Luau CLI and Rust installed. The Luau tests simulate the game host. Live testing is still needed for driving, animations, rendering and game-specific behavior.
+
+```powershell
+python tests/run_locker.py
+cargo test --release --manifest-path plugin-rs/Cargo.toml
+cargo test --release --manifest-path plugin-ui/Cargo.toml
+```
+
+</details>
+
+## Credits and licensing
+
+**Original mod by [Zockernext](https://github.com/Zockernext/leonida-patrol).** This fork is maintained at [Skila1/leonida-patrol](https://github.com/Skila1/leonida-patrol).
+
+- Code is distributed under [GPL-3.0](LICENSE). VISE provides the runtime and UI kit. The inventory plugin incorporates work from VISE's MIT-licensed vise-menu.
+- The officer distress clips `j_od_1.opus` through `j_od_5.opus` use the [Piper en_US-ryan-high voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ryan/high), trained on RyanSpeech. These clips are licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) for noncommercial use.
+- The other generated speech uses stock [ElevenLabs](https://elevenlabs.io) voices. Those clips are separate from the GPL code license. The [speech index](scripts/lib/leonida_patrol_speech.luau) maps phrases to recordings.
+- Radio ten-codes draw on the Florida Highway Patrol list on RadioReference.
