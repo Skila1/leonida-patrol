@@ -68,7 +68,6 @@ return function(M: any)
 
     local function update(p: any): boolean
         if p ~= V.sync_list or p.done then return false end
-        V.block_controls()
         local I = V.UI.input
         -- A held press that opened the menu must not select the first item.
         if not I.held("accept") then p.acceptReady = true end

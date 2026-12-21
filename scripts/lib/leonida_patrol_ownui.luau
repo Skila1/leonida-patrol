@@ -111,12 +111,18 @@ return function(M: any)
     -- once a tick, after the kit's tick
     function V.ui_flush()
         if #cmds > 0 then
-            vise.events.emit("lp.ui.frame", table.concat(cmds, "~"))
+            local frame = table.concat(cmds, "~")
             table.clear(cmds)
-            shown = true
+            local ok, err = pcall(vise.events.emit, "lp.ui.frame", frame)
+            if not ok then
+                own = false
+                pcall(vise.events.emit, "lp.ui.frame", "")
+                M.log("menus: using game renderer after rejected frame (" .. #frame .. " bytes): " .. tostring(err))
+            end
+            shown = ok
         elseif shown then
             shown = false
-            vise.events.emit("lp.ui.frame", "")
+            pcall(vise.events.emit, "lp.ui.frame", "")
         end
     end
 end

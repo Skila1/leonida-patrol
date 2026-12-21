@@ -56,6 +56,9 @@
     "scripts/lib/leonida_patrol_armed.luau",
     "scripts/lib/leonida_patrol_command.luau",
     "scripts/lib/leonida_patrol_custody.luau",
+    "scripts/lib/leonida_patrol_dispatch.luau",
+    "scripts/lib/leonida_patrol_beat.luau",
+    "scripts/lib/leonida_patrol_cad.luau",
     "scripts/lib/leonida_patrol_extras.luau",
     "scripts/lib/leonida_patrol_impound.luau",
     "scripts/lib/leonida_patrol_native.luau", "scripts/lib/leonida_patrol_measure.luau",
@@ -124,6 +127,7 @@
     "ui_kit"
   ],
   "hotkeys": {
+    "Alt+D": "Vehicle CAD (RB + D-pad Left)",
     "Alt+P": "Go on / off duty",
     "Alt+Y": "Accept dispatch call",
     "Alt+R": "Pull over",

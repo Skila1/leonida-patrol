@@ -764,7 +764,12 @@ return function(M: any)
                 hint("COMMAND", "Point your gun at the person first, then give the command.", 3)
             end
         end
-        command_prompt_tick(th)
+        if V.menu_input or V.has_menu() then
+            V.talk_stop = false
+            if V.cmd_group then V.drop_command_prompt() end
+        else
+            command_prompt_tick(th)
+        end
     end
 
     -- the button label for the HUD while a threat is active

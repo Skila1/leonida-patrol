@@ -52,7 +52,7 @@ return function(M: any)
         if free and V.bk == nil and not inp.pad_is_down("LB") and not inp.pad_is_down("RB") and inp.pad_just_pressed("DPAD_UP") then
             held = clock()
         end
-        if held == nil or not inp.pad_is_down("DPAD_UP") or inp.pad_is_down("LB") or inp.pad_is_down("RB") then
+        if not free or held == nil or not inp.pad_is_down("DPAD_UP") or inp.pad_is_down("LB") or inp.pad_is_down("RB") then
             held = nil
             return false
         end

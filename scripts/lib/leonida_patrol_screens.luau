@@ -49,6 +49,7 @@ return function(M: any)
         end
         p.update, p.draw = guard("update", p.step), guard("draw", p.paint)
         p._closed = function(self: any)
+            if self.onClose then self.onClose() end
             if self.rows and self.rows[self.sel] then
                 lastItem[self.id] = self.rows[self.sel].id
             end
@@ -97,7 +98,6 @@ return function(M: any)
         end
         local I = input()
         local n = #p.rows
-        V.block_controls() -- locker panels: no walking, shooting, weapon wheel
         if p.id == "store" then
             V.closeup(p.rows[p.sel].id)
         end
@@ -144,7 +144,7 @@ return function(M: any)
         -- what the shop code answered (it uses the normal messages)
         local t = toasts[1]
         if t ~= nil and (t.born or 0) >= p.born and t ~= p.said_t
-            and (t.title == "LOCKER ROOM" or t.title == "WEAPON STORE" or t.title == "GARAGE" or t.title == "UNIFORM SHOP") then
+            and (t.title == "LOCKER ROOM" or t.title == "WEAPON STORE" or t.title == "GARAGE" or t.title == "UNIFORM SHOP" or t.title == "DISPATCH" or t.title == "CAD") then
             t.panel = p
             p.said_t, p.said = t, table.concat(t.lines, " ")
         end
@@ -409,7 +409,7 @@ return function(M: any)
             if row.id == lastItem[which] then sel = i break end
         end
         if which == "locker" and V.panel ~= nil then -- back from the store or the controls
-            local from = if V.panel.id == "controls" then "controls" elseif V.panel.id == "shop" then "uniform" else "weapons"
+            local from = if V.panel.id == "shop" then "uniform" elseif V.panel.id == "store" then "weapons" else V.panel.id
             for i, item in rows do
                 if item.id == from then
                     sel = i
@@ -431,7 +431,7 @@ return function(M: any)
         { "Go on / off duty", "duty" }, { "Accept a call", "accept" }, { "Pull over, talk", "stop" },
         { "End the call or stop", "finish" }, { "Hands up (aim first)", "command" },
         { "Prisoner transport", "transport" }, { "Call backup", "backup" },
-        { "IN THE CAR" },
+        { "IN THE CAR" }, { "Mobile CAD", "cad" },
         { "Lights", "lights" }, { "Lights and siren", "siren" },
         { "DISPLAY" },
         { "Show or hide the HUD", "hud" },
@@ -447,7 +447,6 @@ return function(M: any)
             step = function(p: any, dt: number): boolean
                 p.t += dt
                 if from then
-                    V.block_controls()
                 end
                 if input().pressed("back") then
                     if from and M.on_duty() then
@@ -598,6 +597,7 @@ return function(M: any)
     -- every tick, after V.ui_busy is known
     function V.update_screens(me: string, dt: number)
         if V.panel ~= nil and (V.UI == nil or not V.UI.busy()) then
+            if V.panel.onClose then V.panel.onClose() end
             V.panel = nil -- closed by somebody else, or the kit stopped
         end
         if V.controls_want then

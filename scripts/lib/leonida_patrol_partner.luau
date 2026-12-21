@@ -133,6 +133,10 @@ return function(M: any)
                 hint("OFFICER", pick(C.COP_SMALL_TALK), 5)
             end)
         end
+        if V.senior() then
+            table.insert(rows, "Assign solo patrol")
+            table.insert(acts, function() V.solo_order(cop) end)
+        end
         table.insert(rows, "Never mind")
         local ok, err = GameUI.menu(rows, {
             on_select = function(index: number)

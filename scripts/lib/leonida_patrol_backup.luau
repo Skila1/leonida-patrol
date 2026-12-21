@@ -353,7 +353,6 @@ return function(M: any)
             return bx, by, fx, fy, nil, false
         end
         if V.edge_broken or on_road(bx, by, z) ~= true then
-            log("pull aside: the point ahead is not on a road for the game, fixed offset")
             return bx, by, fx, fy, nil, false
         end
         local edge: number? = nil
@@ -400,11 +399,29 @@ return function(M: any)
             end
             return true
         end
-        local fallback = nil
+        local fallback, lane = nil, nil
         for _, offset in {0, 9, 18, 27} do
             local dist = ahead + offset
             local tx, ty, hx, hy, right, usable = V.roadside(x, y, z, fx, fy, dist)
-            if not usable then continue end
+            if not usable then
+                -- A projected point on a bend or slope may miss the road entirely.
+                -- Use the actual lane node if it is still on the same carriageway.
+                local node = road_node(x + fx*dist, y + fy*dist, z)
+                if node and math.abs(node[3]-z) < 5 then
+                    local h = math.rad(node[4])
+                    local nx,ny = -math.sin(h), math.cos(h)
+                    local dot = fx*nx + fy*ny
+                    if dot < 0 then nx,ny = -nx,-ny end
+                    local dx,dy = node[1]-x,node[2]-y
+                    local side,along = dx*fy-dy*fx,dx*fx+dy*fy
+                    if math.abs(dot)>0.82 and along>8 and math.abs(side)<7 then
+                        local r=math.clamp(3-side,1.4,4.5)
+                        local ax,ay=node[1]+ny*r,node[2]-nx*r
+                        if not lane and clear(ax,ay,nx,ny) then lane={ax,ay,nx,ny,r,along,node[3]} end
+                    end
+                end
+                continue
+            end
             if right == nil then
                 -- Wide road with no measured edge. Only use a verified strip of road.
                 local r = C.PULL_ASIDE_RIGHT_M
@@ -426,7 +443,16 @@ return function(M: any)
             end
             if continuous then return tx, ty, hx, hy, right, dist end
         end
-        if fallback then return table.unpack(fallback) end
+        if fallback or lane then return table.unpack(fallback or lane) end
+        -- Some whole districts return no road data. Stay close to the current
+        -- lane and keep collision checks, rather than requiring repeated signals.
+        for _, dist in {ahead, ahead+10, 10} do
+            local ax,ay=x+fx*dist+fy*2.6,y+fy*dist-fx*2.6
+            if clear(ax,ay,fx,fy) then
+                log("pull aside: road data inconclusive, using a short right-hand pull-off")
+                return ax,ay,fx,fy,2.6,dist
+            end
+        end
         return nil
     end
 

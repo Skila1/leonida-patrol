@@ -128,6 +128,7 @@ Keyboard keys shown are the defaults; change them in the launcher (Controls page
 | Hold D-pad Up | Alt+B | Request backup |
 | LB + D-pad Left | Alt+X | End the current call |
 | RB + D-pad Right | Alt+T | Call prisoner transport |
+| RB + D-pad Left | Alt+D | Open CAD while in a vehicle |
 | RB + D-pad Down | G (game key) | Siren: the game's own siren key |
 | L3 in a police car (once / twice quickly) | – | The game's light bar button: lights only or off / lights and siren |
 | RB + D-pad Up | Q | Light bar on / off; Shift+Q (tap) = next light pattern |
@@ -137,6 +138,31 @@ Keyboard keys shown are the defaults; change them in the launcher (Controls page
 
 The HUD always shows the next step and the button for it, so you don't have to
 learn this table.
+
+## Stops and custody
+
+While on duty, press D-pad Left or Alt+R near a pedestrian to give a move-along order. A refusal gives grounds for arrest in the mod. The same button talks to a stopped driver. Drivers aim for the roadside and can stop in place when no parking point is available.
+
+After an arrest, approach your squad car and select **Seat prisoner**. There are two rear custody seats. Walk back to the stopped car and use **Stopped vehicle** to contact passengers individually. Once the car is empty, approach each door or compartment to search. Stay within 160 m until finished. Towing ends access.
+
+## CAD and dispatch
+
+Open **CAD terminal** at a station locker or press RB + D-pad Left in a vehicle. Use Left/Right for tabs, Up/Down for rows, A to act, B to go back, X to set a route and Y to zoom. Keyboard equivalents are the arrows, Enter, Backspace, Space and F.
+
+At **Senior Officer** (750 patrol XP by default), talk to a nearby officer to assign solo patrol or use the Units tab. Calling transport assigns a junior officer when available. Missing intake records open an Internal Affairs case. Check GPS, review the camera, interview the officer and choose whether to authorize arrest. Every third corruption arrest advances one patrol rank, up to the limit.
+
+Choose **Dispatch HQ** from a police or sheriff station locker while on duty and between calls. Assign available units to 911 calls, reports and anonymous tips. Select a unit under Units to send it on patrol or recall it. Review the outcome under Reports. Assigned units can finish their work after you leave.
+
+| Dispatch XP | Role | Units |
+| --- | --- | --- |
+| 0 | Call taker | 3 |
+| 100 | Dispatcher | 5 |
+| 300 | Senior dispatcher | 7 |
+| 650 | Dispatch supervisor | 9 |
+
+Bank robberies and terrorist attacks require two units. Supervisors can select National Guard support in place of one unit. One local lead is always required.
+
+Dispatch simulates responders, incidents, Guard support and Internal Affairs decisions. The CAD grid uses world coordinates and adds incident blips to the game map while open. This build of VISE cannot embed the native map screen. Following a CAD waypoint takes you to the location without spawning a patrol callout.
 
 ## On the radio
 

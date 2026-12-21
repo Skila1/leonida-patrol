@@ -475,6 +475,8 @@ return function(M: any)
         { id = "refuel", text = "Refuel patrol car", price = C.FUEL_PRICE, info = "Fills the tank of your patrol car outside." },
         { id = "garage", text = "Bring my car", closes = true, info = "Puts the patrol car you own behind you." },
         { id = "showroom", text = "Patrol car shop", closes = true, info = "Sets a route to the shop." },
+        { id = "cad", text = "CAD terminal", info = "Review calls, reports, custody and internal affairs." },
+        { id = "dispatch", text = "Dispatch HQ", info = "Manage officers and answer calls at a police department." },
         { id = "controls", text = "Controls", closes = true, info = "All buttons at a glance." },
         { id = "off", text = "Go off duty", closes = true, info = "Ends your shift and shows the shift report." },
     }
@@ -727,6 +729,10 @@ return function(M: any)
         end
         local item = C.LOCKER[index]
         if item == nil or item.disabled then
+            return
+        end
+        if item.id == "cad" or item.id == "dispatch" then
+            V.open_cad(me, item.id == "dispatch", true)
             return
         end
         if item.id == "off" then

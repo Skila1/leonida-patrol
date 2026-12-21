@@ -169,8 +169,8 @@ return function(M: any)
         end
     end
 
-    -- Controls off while a locker panel is open (not the pause menu). Action hashes as in ui_kit_game's BLOCK list, plus
-    -- walking. PAD::DISABLE_CONTROL_ACTION lasts one tick: call it every tick.
+    -- Only gameplay actions, never the frontend or script-pad actions that
+    -- the menu reads. These calls expire at the end of the game frame.
     C.LOCKER_BLOCK = {
         0x4D8FB4C1, 0xFDA83190, 0x8FD015D8, 0xD27782E3, 0x7065027D, 0xB4E465B5, -- move
         0xD9D0E1C0, 0x8FFC75D6, 0xDB096B85, 0xDE794E3E, 0x06052D11, -- jump, sprint, duck, cover, dive
@@ -179,9 +179,26 @@ return function(M: any)
         0xCEFD9220, 0xB73BCA77, 0xF19BE385, 0x7DCA9C75, 0x4CF871D0, 0x972F8D1E, -- enter, context, talk, phone, character
         0x7F8D09B8, 0x9959A6F0, -- camera
     }
+    local blocked = {}
+    for _,h in C.LOCKER_BLOCK do blocked[h]=true end
+    for _,name in {
+        "SELECT_WEAPON","WEAPON_WHEEL","WEAPON_SELECT","WEAPON_WHEEL_NEXT","WEAPON_WHEEL_PREV",
+        "WEAPON_WHEEL_UD","WEAPON_WHEEL_LR","HOLSTER_WEAPON","QUICK_SELECT_WEAPON","WHEEL_MENU",
+        "LOOK_LR","LOOK_UD","ATTACK2","MELEE_ATTACK","MELEE_BLOCK","THROW_GRENADE",
+        "VEH_ACCELERATE","VEH_BRAKE","VEH_MOVE_LR","VEH_MOVE_UD","VEH_AIM","VEH_ATTACK",
+        "VEH_ATTACK2","VEH_PASSENGER_AIM","VEH_PASSENGER_ATTACK","VEH_DUCK","VEH_LOOK_BEHIND",
+        "VEH_CIN_CAM","VEH_SELECT_NEXT_WEAPON","VEH_SELECT_PREV_WEAPON","VEH_RADIO_WHEEL",
+    } do
+        blocked[vise.joaat("input_"..string.lower(name))]=true
+    end
+    for _,h in {0x0F39B3D4,0xE8342FF2,0x580C4473,0xF1301666,0xCEE12B50,
+        0xF8982F00,0xF63A17F9,0x26A18F47,0x09A92B8B,0xF6BB7378,0x424BD2D2,
+        0xFEFAB9B4,0x63A0D258,0x65D24C98,0x22E0F7E7,0x9785CE13,0x889A626F} do
+        blocked[h]=true
+    end
     function V.block_controls()
-        for _, h in C.LOCKER_BLOCK do
-            call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, h, false)
+        for h in blocked do
+            call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, h, true)
         end
     end
 

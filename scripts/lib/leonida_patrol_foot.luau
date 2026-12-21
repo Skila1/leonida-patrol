@@ -589,7 +589,7 @@ return function(M: any)
             end })
         end
         if s.cuffed then
-            table.insert(actions, { "Call prisoner transport", function()
+            table.insert(actions, { if V.senior() and V.dispatch.next_unit() then "Delegate booking to junior officer" else "Call prisoner transport", function()
                 V.arrest_to_transport(s)
             end })
             table.insert(actions, { "Uncuff", function()

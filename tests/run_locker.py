@@ -6,7 +6,7 @@ import sys
 
 root = Path(__file__).resolve().parents[1]
 modules = ["local modules = {}", "local function require(name) return modules[name] end"]
-for part in ("ownui", "outfit", "uniform", "screens", "interaction", "locker", "custody"):
+for part in ("ownui", "outfit", "uniform", "screens", "interaction", "locker", "custody", "dispatch", "beat", "cad"):
     name = "leonida_patrol_" + part
     source = (root / "scripts/lib" / (name + ".luau")).read_text(encoding="utf-8")
     modules.append(f'modules["{name}"] = (function()\n{source}\nend)()')
@@ -18,9 +18,18 @@ talk = main[start:main.index("-- Traffic stop page (UI kit)", start)]
 start = main.index("function V.back_to_talk()")
 talk += main[start:main.index("-- ----------", main.index("function V.citation_menu", start))]
 
-for name in ("locker.luau", "interaction.luau", "custody.luau"):
+start = main.index("local function try_pull_over(")
+traffic = main[start:main.index("local function self_initiated_stop(", start)]
+start = main.index('    elseif s.stage == "halting" then', main.index("V.pursuit_news(s, dt)"))
+traffic += "local function advance(s, dt)\n    if false then\n" + main[start:main.index('    elseif s.stage == "stopped"', start)] + "    end\nend\n"
+
+controls = main[main.index("function V.skip_kit_block"):main.index("V.tick_body = function")]
+controls += main[main.index("function V.finish_input_frame"):main.index("vise.on_tick(V.finish_input_frame)")]
+native = (root / "scripts/lib/leonida_patrol_native.luau").read_text(encoding="utf-8")
+controls += native[native.index("    C.LOCKER_BLOCK ="):native.index("    -- Weapon store close-up")]
+for name in ("input.luau", "traffic.luau", "locker.luau", "interaction.luau", "custody.luau", "dispatch.luau"):
     test = (root / "tests" / name).read_text(encoding="utf-8")
     with TemporaryDirectory() as tmp:
         script = Path(tmp) / name
-        script.write_text(test.replace("-- MODULES", "\n".join(modules)).replace("-- TALK", talk), encoding="utf-8")
+        script.write_text(test.replace("-- MODULES", "\n".join(modules)).replace("-- TALK", talk).replace("-- TRAFFIC", traffic).replace("-- CONTROLS", controls), encoding="utf-8")
         run([sys.argv[1] if len(sys.argv) > 1 else "luau", str(script)], check=True)

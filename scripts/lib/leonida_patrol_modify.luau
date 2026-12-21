@@ -258,7 +258,6 @@ return function(M: any)
             return false
         end
         local I = V.UI.input
-        V.block_controls()
         V.closeup(p.weapon.id) -- keeps the camera up
         local slots = C.WEAPON_MODS[p.weapon.id].slots
         local parts = slots[p.slot].parts

@@ -132,7 +132,7 @@ return function(M: any)
             add("Possession: " .. string.lower(r.carry.text), "frisked", "frisk")
         end
         if r.crime_arrest == true and r.crime ~= nil then
-            add(if r.crime == "theft" then "Theft" else "Crime reported by a witness: " .. r.crime, nil, nil)
+            add(if r.crime == "theft" then "Theft" elseif r.crime == "Refusal to move along" then r.crime else "Crime reported by a witness: " .. r.crime, nil, nil)
         end
         if r.crime == "drunk" and (r.bac or 0) >= 0.15 then
             add("Public intoxication", "breath_tested", "breath test")
